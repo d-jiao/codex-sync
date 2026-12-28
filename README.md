@@ -1,5 +1,7 @@
 # codex-sync
 
+**English** | [简体中文](README.zh-CN.md)
+
 [![CI](https://github.com/d-jiao/codex-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/d-jiao/codex-sync/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -19,8 +21,8 @@ config, rules, skills and memories in step.
 
 codex-sync is a fork of [claude-sync](https://github.com/tawanorg/claude-sync)
 (MIT) with the sync engine kept and everything Codex-specific rebuilt — see
-[NOTICE](NOTICE). It is early software (v0.x): macOS, built from source, tested
-by its author on two Macs. Issues and pull requests are welcome.
+[NOTICE](NOTICE). It is early software (v0.x): macOS, tested by its author on
+two Macs. Issues and pull requests are welcome.
 
 ## Contents
 
@@ -38,6 +40,8 @@ by its author on two Macs. Issues and pull requests are welcome.
 - [License](#license)
 
 ## How it works
+
+![Two Macs push encrypted files to one bucket and pull them back; auth.json and SQLite databases stay on each Mac](docs/images/how-it-works.en.svg)
 
 Codex keeps everything that matters in plain files under `~/.codex` (or
 `$CODEX_HOME`): one JSONL "rollout" file per conversation, an index of thread
@@ -421,6 +425,8 @@ after, say, 30 days. `reset --remote` removes them along with everything else.
 
 ### Pull
 
+![What pull does with each file: download, conflict, merge, move to trash, or keep and report](docs/images/pull-decisions.en.svg)
+
 - **New and changed remote files are downloaded.**
 - **Both sides changed → conflict.** The local file is kept and the remote copy
   is saved next to it as `<file>.conflict.<timestamp>`. Sidecars are local
@@ -571,7 +577,8 @@ and [SECURITY-AUDIT.md](SECURITY-AUDIT.md). To report a vulnerability, see
   SQLite and are not synced.
 - macOS only for now: the desktop refresh and the launchd scheduler are
   macOS-specific, and the sync commands are untested elsewhere.
-- No pre-built binaries or packages yet — build from source.
+- No Homebrew or npm package yet — download a release binary or build from
+  source.
 
 ## Contributing
 

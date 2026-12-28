@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 345" width="880" height="345" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', Helvetica, Arial, sans-serif">
+<title id="t">How codex-sync works</title>
+<desc id="d">Two Macs push encrypted files to one bucket and pull them back. Logins and databases never leave either machine.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6875"/></marker>
+</defs>
+<rect x="1" y="1" width="878" height="343" rx="12" fill="#ffffff" stroke="#c5ced8"/>
+<rect x="30" y="30" width="210" height="250" rx="8" fill="#f6f8fa" stroke="#c5ced8" stroke-width="1.5"/>
+<text x="48" y="60" font-size="18" fill="#1f2933" font-weight="600" text-anchor="start">Mac A</text>
+<text x="222" y="60" font-size="13" fill="#5b6875" font-weight="400" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">~/.codex</text>
+<text x="48" y="92" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">conversations</text>
+<text x="48" y="116" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">thread names, history</text>
+<text x="48" y="140" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">config, rules, skills</text>
+<text x="48" y="164" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">memories, AGENTS.md</text>
+<rect x="42" y="190" width="186" height="78" rx="8" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="54" y="212" font-size="13" fill="#5b6875" font-weight="600" text-anchor="start">Stays on this Mac</text>
+<text x="54" y="234" font-size="13" fill="#5b6875" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">auth.json</text>
+<text x="54" y="254" font-size="13" fill="#5b6875" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">*.sqlite*</text>
+<rect x="640" y="30" width="210" height="250" rx="8" fill="#f6f8fa" stroke="#c5ced8" stroke-width="1.5"/>
+<text x="658" y="60" font-size="18" fill="#1f2933" font-weight="600" text-anchor="start">Mac B</text>
+<text x="832" y="60" font-size="13" fill="#5b6875" font-weight="400" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">~/.codex</text>
+<text x="658" y="92" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">conversations</text>
+<text x="658" y="116" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">thread names, history</text>
+<text x="658" y="140" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">config, rules, skills</text>
+<text x="658" y="164" font-size="14" fill="#1f2933" font-weight="400" text-anchor="start">memories, AGENTS.md</text>
+<rect x="652" y="190" width="186" height="78" rx="8" fill="#ffffff" stroke="#c5ced8" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="664" y="212" font-size="13" fill="#5b6875" font-weight="600" text-anchor="start">Stays on this Mac</text>
+<text x="664" y="234" font-size="13" fill="#5b6875" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">auth.json</text>
+<text x="664" y="254" font-size="13" fill="#5b6875" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">*.sqlite*</text>
+<rect x="355" y="60" width="170" height="190" rx="8" fill="#eaf2fb" stroke="#2563a8" stroke-width="1.5"/>
+<text x="440" y="92" font-size="18" fill="#2563a8" font-weight="600" text-anchor="middle">Your bucket</text>
+<text x="440" y="114" font-size="12" fill="#5b6875" font-weight="400" text-anchor="middle">R2 · S3 · GCS · WebDAV</text>
+<path d="M430 150v-8a10 10 0 0 1 20 0v8" fill="none" stroke="#2563a8" stroke-width="3"/><rect x="424" y="150" width="32" height="24" rx="4" fill="#2563a8"/>
+<text x="440" y="202" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">Contents encrypted</text>
+<text x="440" y="224" font-size="13" fill="#5b6875" font-weight="400" text-anchor="middle">File names visible</text>
+<path d="M246 118H349" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M349 200H246" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<text x="297.5" y="106" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">push</text>
+<text x="297.5" y="138" font-size="12" fill="#5b6875" font-weight="400" text-anchor="middle">gzip, encrypt</text>
+<text x="297.5" y="188" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">pull</text>
+<text x="297.5" y="220" font-size="12" fill="#5b6875" font-weight="400" text-anchor="middle">decrypt, merge</text>
+<path d="M634 118H531" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M531 200H634" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<text x="582.5" y="106" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">push</text>
+<text x="582.5" y="138" font-size="12" fill="#5b6875" font-weight="400" text-anchor="middle">gzip, encrypt</text>
+<text x="582.5" y="188" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">pull</text>
+<text x="582.5" y="220" font-size="12" fill="#5b6875" font-weight="400" text-anchor="middle">decrypt, merge</text>
+<text x="440" y="318" font-size="14" fill="#5b6875" font-weight="400" text-anchor="middle">Same passphrase on both Macs gives the same key. The passphrase is never stored or uploaded.</text>
+</svg>
