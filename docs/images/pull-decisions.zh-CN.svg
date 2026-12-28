@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 462" width="880" height="462" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', Helvetica, Arial, sans-serif">
+<title id="t">pull 如何处理每个文件</title>
+<desc id="d">决策图：远端有变化的文件会被下载、存为冲突副本或合并；远端已消失的文件会移入回收目录或保留。</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6875"/></marker>
+</defs>
+<rect x="1" y="1" width="878" height="460" rx="12" fill="#ffffff" stroke="#c5ced8"/>
+<rect x="24" y="182" width="128" height="80" rx="8" fill="#f6f8fa" stroke="#c5ced8" stroke-width="1.5"/>
+<text x="88" y="207.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">每个文件</text>
+<text x="88" y="227.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">与上次同步时</text>
+<text x="88" y="247.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">的状态比较</text>
+<path d="M152 222H172V134H190" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="194" y="102" width="136" height="64" rx="8" fill="#f6f8fa" stroke="#c5ced8" stroke-width="1.5"/>
+<text x="262" y="129.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">存储桶中</text>
+<text x="262" y="149.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">新增或有改动</text>
+<path d="M330 134H350V60H528" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M330 134H350V134H528" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M330 134H350V208H528" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M152 222H172V337H190" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<rect x="194" y="305" width="136" height="64" rx="8" fill="#f6f8fa" stroke="#c5ced8" stroke-width="1.5"/>
+<text x="262" y="332.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">存储桶中</text>
+<text x="262" y="352.0" font-size="14" fill="#1f2933" font-weight="600" text-anchor="middle">已不存在</text>
+<path d="M330 337H350V300H528" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<path d="M330 337H350V374H528" fill="none" stroke="#5b6875" stroke-width="1.75" marker-end="url(#a)"/>
+<text x="362" y="51" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">本机没有改动或没有该文件</text>
+<rect x="532" y="31" width="324" height="58" rx="8" fill="#ffffff" stroke="#2563a8" stroke-width="1.5"/>
+<text x="552" y="56" font-size="15" fill="#2563a8" font-weight="600" text-anchor="start">下载</text>
+<text x="552" y="76" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">原子写入</text>
+<text x="362" y="125" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">本机也有改动</text>
+<rect x="532" y="105" width="324" height="58" rx="8" fill="#ffffff" stroke="#a15c07" stroke-width="1.5"/>
+<text x="552" y="130" font-size="15" fill="#a15c07" font-weight="600" text-anchor="start">冲突：两份都保留</text>
+<text x="552" y="150" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">远端副本存为 &lt;file&gt;.conflict.&lt;timestamp&gt;</text>
+<text x="362" y="199" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">线程名称或提示词历史</text>
+<rect x="532" y="179" width="324" height="58" rx="8" fill="#ffffff" stroke="#1f7a4d" stroke-width="1.5"/>
+<text x="552" y="204" font-size="15" fill="#1f7a4d" font-weight="600" text-anchor="start">合并两份内容</text>
+<text x="552" y="224" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">session_index.jsonl、history.jsonl</text>
+<text x="362" y="291" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">本机没有改动</text>
+<rect x="532" y="271" width="324" height="58" rx="8" fill="#ffffff" stroke="#b23a3a" stroke-width="1.5"/>
+<text x="552" y="296" font-size="15" fill="#b23a3a" font-weight="600" text-anchor="start">移入本地回收目录</text>
+<text x="552" y="316" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">~/.codex-sync/trash/&lt;timestamp&gt;/</text>
+<text x="362" y="365" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">本机有改动</text>
+<rect x="532" y="345" width="324" height="58" rx="8" fill="#ffffff" stroke="#a15c07" stroke-width="1.5"/>
+<text x="552" y="370" font-size="15" fill="#a15c07" font-weight="600" text-anchor="start">保留并提示</text>
+<text x="552" y="390" font-size="12" fill="#5b6875" font-weight="400" text-anchor="start">不删除任何内容</text>
+<text x="440" y="438" font-size="14" fill="#5b6875" font-weight="400" text-anchor="middle">如果存储桶是空的，pull 会在这一切之前停止，不删除任何文件。</text>
+</svg>
