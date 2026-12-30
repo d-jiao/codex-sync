@@ -67,10 +67,6 @@ setup-hooks:
 
 INSTALL_DIR ?= $(HOME)/.local/bin
 LAUNCHD_LABEL = com.codex-sync.daily
-LAUNCHD_PLIST = $(HOME)/Library/LaunchAgents/$(LAUNCHD_LABEL).plist
-# launchd jobs do not inherit the shell environment: bake CODEX_HOME into the
-# agent when it is set at install time, so the job syncs the same home.
-LAUNCHD_ENV = $(if $(CODEX_HOME),<key>EnvironmentVariables</key><dict><key>CODEX_HOME</key><string>$(CODEX_HOME)</string></dict>,)
 
 # Install the binary for the current user
 install: build
@@ -81,19 +77,10 @@ install: build
 # Install the daily launchd agent (pull then push: immediately on install,
 # daily at 03:00, and at login). Honors CODEX_HOME if set when running this.
 install-launchd: install
-	mkdir -p $(HOME)/Library/LaunchAgents $(HOME)/Library/Logs
-	sed -e 's#__BIN__#$(INSTALL_DIR)/$(BINARY_NAME)#g' -e 's#__HOME__#$(HOME)#g' \
-		-e 's#__ENV__#$(LAUNCHD_ENV)#' \
-		scripts/launchd/$(LAUNCHD_LABEL).plist.template > $(LAUNCHD_PLIST)
-	plutil -lint $(LAUNCHD_PLIST)
-	launchctl bootout gui/$$(id -u) $(LAUNCHD_PLIST) 2>/dev/null || true
-	launchctl bootstrap gui/$$(id -u) $(LAUNCHD_PLIST)
-	@echo "Installed $(LAUNCHD_LABEL): runs now, daily at 03:00 and at login; log: ~/Library/Logs/codex-sync.log"
+	sh scripts/launchd/install-agent.sh --label "$(LAUNCHD_LABEL)" --binary "$(INSTALL_DIR)/$(BINARY_NAME)"
 
 uninstall-launchd:
-	launchctl bootout gui/$$(id -u) $(LAUNCHD_PLIST) 2>/dev/null || true
-	rm -f $(LAUNCHD_PLIST)
-	@echo "Removed $(LAUNCHD_LABEL)"
+	sh scripts/launchd/install-agent.sh --label "$(LAUNCHD_LABEL)" --uninstall
 
 # Run all checks (same as pre-commit)
 check:

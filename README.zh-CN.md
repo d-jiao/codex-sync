@@ -217,19 +217,22 @@ pull 时。如果这台机器的 `~/.codex` 中已有文件，pull 会显示将�
 **macOS（launchd）：**
 
 ```bash
-make install-launchd     # 先安装程序，再安装定时任务
-make uninstall-launchd   # 移除定时任务
+curl -fsSLO https://raw.githubusercontent.com/d-jiao/codex-sync/main/scripts/launchd/install-agent.sh
+sh install-agent.sh               # 安装并立即运行一次
+sh install-agent.sh --uninstall   # 移除
 ```
 
+如果你有源码，`make install-launchd` 会先编译并安装程序，再运行同一个脚本；`make uninstall-launchd` 移除定时任务。
+
 这会注册一个当前用户的 launchd 任务（`~/Library/LaunchAgents/com.codex-sync.daily.plist`），立即运行一次
-`codex-sync pull -q && codex-sync push -q`，之后每天 03:00 和每次登录时运行。输出写入
+`codex-sync pull -q && codex-sync push -q`，之后每天 03:00（可用 `--at HH:MM` 修改）和每次登录时运行。输出写入
 `~/Library/Logs/codex-sync.log`；如果有文件失败，任务会以非零状态退出，日志会说明是哪个文件、为什么失败。
 
 定时任务从不使用 `push --force`：无人值守的运行不应该删除远端文件。而且它会先 pull，把你在本地删除的文件恢复回来，所以要在每台机器上都删除某个文件，需要你主动运行
 `codex-sync push --force`。
 
 launchd 任务读不到你的 shell 环境变量。如果你使用自定义的 Codex 目录，请运行
-`CODEX_HOME=/path/to/home make install-launchd`，这个值会在安装时写入任务（要修改就重新运行一次）。CLI
+`CODEX_HOME=/path/to/home sh install-agent.sh`，这个值会在安装时写入任务（要修改就重新运行一次）。CLI
 本身没有内置定时功能。
 
 **Windows（任务计划程序）：** 下载 [`install-task.ps1`](scripts/windows/install-task.ps1)，然后在 PowerShell 中运行：

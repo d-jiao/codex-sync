@@ -251,14 +251,18 @@ up to `~/.codex.backup.<timestamp>` first — see
 **macOS (launchd):**
 
 ```bash
-make install-launchd     # installs the binary, then the agent
-make uninstall-launchd   # removes the agent
+curl -fsSLO https://raw.githubusercontent.com/d-jiao/codex-sync/main/scripts/launchd/install-agent.sh
+sh install-agent.sh               # install and run once
+sh install-agent.sh --uninstall   # remove
 ```
+
+From a source checkout, `make install-launchd` builds and installs the binary
+first, then runs the same script; `make uninstall-launchd` removes the agent.
 
 This registers a per-user launchd agent
 (`~/Library/LaunchAgents/com.codex-sync.daily.plist`) that runs
-`codex-sync pull -q && codex-sync push -q` right away, then daily at 03:00 and
-at every login. Output goes to `~/Library/Logs/codex-sync.log`; when a file
+`codex-sync pull -q && codex-sync push -q` right away, then daily at 03:00 (`--at HH:MM` to
+change it) and at every login. Output goes to `~/Library/Logs/codex-sync.log`; when a file
 fails, the job exits non-zero and the log says which file and why.
 
 The scheduled job never passes `push --force`: an unattended run must not be
@@ -267,8 +271,8 @@ anything you deleted locally, so deleting a file on every machine is a
 deliberate `codex-sync push --force`.
 
 launchd jobs do not see your shell environment. If you use a custom Codex home,
-run `CODEX_HOME=/path/to/home make install-launchd` — the value is baked into
-the agent at install time (re-run the target to change it). There is no
+run `CODEX_HOME=/path/to/home sh install-agent.sh` — the value is baked into
+the agent at install time (run it again to change it). There is no
 scheduler built into the CLI itself.
 
 **Windows (Task Scheduler):** download

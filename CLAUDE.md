@@ -101,6 +101,7 @@ No npm package and no pre-built binaries are published yet — build from source
 
 - `.github/workflows/ci.yml` runs `go test -v ./...`, enforces **60% coverage** on the `internal/*` packages, builds, and runs golangci-lint. Keep changes to `internal/` covered.
 - The `windows` job runs the same tests on `windows-latest`, then the e2e test with the published Codex CLI, then `scripts/windows/test-task.ps1`.
+- The `macos` job runs `scripts/launchd/test-agent.sh`: launchd runs the agent from `install-agent.sh` under a throwaway label and `HOME`. `make install-launchd` calls the same installer.
 - `.githooks/pre-commit` (enabled by `make setup-hooks`) runs `gofmt -l`, `go vet`, `go test ./... -short`, and golangci-lint if installed. Run `make check` locally before committing to mirror it.
 
 ## Gotchas
