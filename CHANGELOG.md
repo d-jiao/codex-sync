@@ -6,6 +6,10 @@
 
 - `scripts/launchd/install-agent.sh`: sets up daily sync on macOS from a downloaded binary, without the source code. `--at HH:MM` changes the time and `--uninstall` removes the agent. `make install-launchd` now uses it.
 
+### Changed
+
+- The README is a short landing page. Storage providers, scheduling, sync rules and troubleshooting moved to `docs/guide.md`, also in Chinese.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

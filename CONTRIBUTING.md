@@ -69,8 +69,9 @@ mkdir -p /tmp/cs-sandbox && HOME=/tmp/cs-sandbox ./bin/codex-sync init
    to test push/pull without a bucket.
 3. Keep `make check` green. CI additionally runs golangci-lint with its default
    linters, so run it locally if you have it.
-4. Update the docs that describe what you changed: `README.md` for user-visible
-   behavior, `CLAUDE.md` for architecture or gotchas, and the **Unreleased**
+4. Update the docs that describe what you changed: `docs/guide.md` for user-visible
+   behavior (`README.md` only for what a new user needs), with their Chinese
+   translations, `CLAUDE.md` for architecture or gotchas, and the **Unreleased**
    section of `CHANGELOG.md`.
 5. Commit messages follow the existing style: `type(scope): summary` in the
    imperative, e.g. `fix(sync): stamp uploads with the remote's timestamp`.

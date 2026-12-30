@@ -13,8 +13,8 @@ S3 / GCS / any S3-compatible endpoint / WebDAV). Files are gzip-compressed,
 then age-encrypted before upload. It is a fork of claude-sync (see NOTICE);
 the storage, crypto and per-file state engine is reused largely unchanged,
 but the sync profile, merge rules and CLI surface are Codex-specific — see
-`docs/specs/2026-09-15-codex-sync-design.md`. Distributed as source only: no
-npm package and no pre-built binaries yet.
+`docs/specs/2026-09-15-codex-sync-design.md`. Pre-built binaries are published
+on GitHub Releases; there is no npm package.
 
 ## Common Commands
 
@@ -95,7 +95,7 @@ Layered, with a pluggable storage abstraction:
 
 ## Distribution
 
-No npm package and no pre-built binaries are published yet — build from source (`make build`, `make install`). `codex-sync update` and `codex-sync changelog` read releases from this repository's own GitHub Releases API (`d-jiao/codex-sync`); until a release exists, both print a build-from-source hint instead of failing. `update` additionally verifies the downloaded binary against the release's `checksums.txt` when one is published.
+Pushing a `v*` tag publishes binaries for six platforms (`.github/workflows/release.yml`); there is no npm or Homebrew package. `codex-sync update` and `codex-sync changelog` read releases from this repository's own GitHub Releases API (`d-jiao/codex-sync`). `update` additionally verifies the downloaded binary against the release's `checksums.txt` when one is published.
 
 ## CI & pre-commit
 
