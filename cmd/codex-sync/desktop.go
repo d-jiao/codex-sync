@@ -39,7 +39,7 @@ func desktopRefreshCmd() *cobra.Command {
 		Short: "Index pulled threads for the desktop app (quit the app first)",
 		Long: `Index pulled threads for the ChatGPT desktop app. With the app quit:
 
-  1. back up state_5.sqlite, sqlite/codex-dev.db and session_index.jsonl to
+  1. back up state_5.sqlite, sqlite/codex.db and session_index.jsonl to
      ~/.codex-sync/db-backup-<timestamp>/
   2. run the app's own engine once so it indexes every rollout on disk
   3. copy thread names from session_index.jsonl into the engine database

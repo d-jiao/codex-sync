@@ -43,7 +43,7 @@ func (r *Report) String() string {
 			r.Names.InIndex, r.Names.NamedBefore, r.Names.NamedAfter)
 	}
 	if r.Catalog.Reset {
-		b.WriteString("desktop catalog: full sweep scheduled for the next launch\n")
+		fmt.Fprintf(&b, "desktop catalog: full sweep of %s scheduled for the next launch\n", r.Catalog.DB)
 	} else {
 		fmt.Fprintf(&b, "desktop catalog: %s\n", r.Catalog.Note)
 	}
