@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Encrypted cross-device sync for [OpenAI Codex](https://github.com/openai/codex)
-local state. Start a conversation on one Mac, continue it on another; keep your
+local state. Start a conversation on one computer, continue it on another; keep your
 config, rules, skills and memories in step.
 
 - **Your storage, your key.** Files are gzip-compressed and
@@ -21,8 +21,8 @@ config, rules, skills and memories in step.
 
 codex-sync is a fork of [claude-sync](https://github.com/tawanorg/claude-sync)
 (MIT) with the sync engine kept and everything Codex-specific rebuilt — see
-[NOTICE](NOTICE). It is early software (v0.x): macOS, tested by its author on
-two Macs. Issues and pull requests are welcome.
+[NOTICE](NOTICE). It is early software (v0.x) for macOS and Windows: used daily by
+its author between two Macs, and tested on Windows in CI. Issues and pull requests are welcome.
 
 ## Contents
 
@@ -69,11 +69,11 @@ Two things to know up front:
 
 ## Install
 
-Requirements: macOS, and a bucket at one of the supported providers (next
+Requirements: macOS or Windows 10/11, and a bucket at one of the supported providers (next
 section). Building from source additionally needs [Go](https://go.dev/dl/) 1.24
 or newer.
 
-Download the asset for your platform from the
+**macOS.** Download the asset for your platform from the
 [latest release](https://github.com/d-jiao/codex-sync/releases/latest), check it
 against the `checksums.txt` published beside it, and put it on your `PATH`:
 
@@ -85,7 +85,26 @@ xattr -d com.apple.quarantine ~/.local/bin/codex-sync   # clears the download qu
 codex-sync --version
 ```
 
-Or build from source:
+**Windows.** Use version 0.2.0 or later: earlier Windows binaries write invalid
+session files when they pull. In PowerShell (on an Arm PC, replace `amd64` with
+`arm64`):
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\codex-sync"
+$url = "https://github.com/d-jiao/codex-sync/releases/latest/download"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Invoke-WebRequest "$url/codex-sync-windows-amd64.exe" -OutFile "$dir\codex-sync.exe"
+Invoke-WebRequest "$url/checksums.txt" -OutFile "$dir\checksums.txt"
+(Get-FileHash "$dir\codex-sync.exe").Hash        # compare with the next line
+Select-String windows-amd64 "$dir\checksums.txt"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$dir", "User")
+```
+
+Open a new terminal and run `codex-sync --version`. The binaries are not signed,
+so SmartScreen may ask for confirmation. If you run Codex inside WSL, install the
+Linux binary there instead; WSL has its own `~/.codex`.
+
+Or build from source (macOS):
 
 ```bash
 git clone https://github.com/d-jiao/codex-sync
@@ -227,7 +246,9 @@ has files in `~/.codex`, pull shows what would change and offers to back them
 up to `~/.codex.backup.<timestamp>` first — see
 [First pull onto a machine that already has files](#first-pull-onto-a-machine-that-already-has-files).
 
-### 5. Optional: sync daily with launchd
+### 5. Optional: sync daily
+
+**macOS (launchd):**
 
 ```bash
 make install-launchd     # installs the binary, then the agent
@@ -249,6 +270,19 @@ launchd jobs do not see your shell environment. If you use a custom Codex home,
 run `CODEX_HOME=/path/to/home make install-launchd` — the value is baked into
 the agent at install time (re-run the target to change it). There is no
 scheduler built into the CLI itself.
+
+**Windows (Task Scheduler):** download
+[`install-task.ps1`](scripts/windows/install-task.ps1), then run it in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install-task.ps1              # install and run once
+powershell -ExecutionPolicy Bypass -File install-task.ps1 -Uninstall   # remove
+```
+
+It registers a task for your user, without administrator rights, that pulls and
+then pushes daily at 03:00, or as soon as you are signed in after a missed run.
+The log is `%USERPROFILE%\.codex-sync\sync.log`. `CODEX_HOME` is baked in when it
+is set. A PowerShell window may flash briefly when the task starts.
 
 ## Everyday use
 
@@ -359,6 +393,27 @@ Home directories are portable: `cwd` fields inside rollout, history and index
 files, and paths in `config.toml` / `AGENTS.md`, are rewritten to a `${HOME}`
 token on upload and resolved back on pull, so two machines with different
 usernames still work.
+
+### Syncing between macOS and Windows
+
+Conversations travel both ways. A project in `/Users/you/code/app` on the Mac is
+expected in `C:\Users\you\code\app` on the PC. If you keep projects elsewhere, give
+the location the same name on both machines in `~/.codex-sync/config.yaml`:
+
+```yaml
+path_map:
+  'D:\work': WORK      # on the PC; on the Mac: ~/work: WORK
+```
+
+- Only the paths are translated. The project files themselves are not synced; use
+  Git for those.
+- Paths inside prose and command output arrive on Windows with forward slashes
+  (`C:/Users/you/...`), which are valid there. Working directories get backslashes.
+- `config.toml` often holds commands and sandbox settings that suit one system
+  only. When mixing systems, choose `--scope sessions`, or run
+  `codex-sync paths remove config.toml`.
+- A file whose name Windows does not allow (`a:b`, `NUL`, a trailing dot) is
+  reported as an error on Windows instead of being stored under another name.
 
 ## How sync behaves
 
@@ -508,6 +563,9 @@ Relaunch the app and the pulled threads appear, with their names.
   running app and exits non-zero — so `pull --desktop && push` stops there;
   quit the app and run `codex-sync desktop refresh`.
 - It is safe to run repeatedly.
+- On Windows the app's engine is found under `%LOCALAPPDATA%\OpenAI\Codex\bin`,
+  where the app puts it on first launch. An app set to run its agent in WSL keeps
+  its threads in WSL, which this does not reach.
 - The engine used is the ChatGPT app's bundled one; `--codex-bin` or
   `$CODEX_BIN` override it. A different engine version may migrate every Codex
   database, which is why all of them are backed up (except the engine's log
@@ -545,7 +603,8 @@ the same thread on two machines between syncs.
 If `desktop refresh` says the app is running, quit it (and any `codex` process)
 and run it again.
 
-**The launchd job stopped syncing.** Check `~/Library/Logs/codex-sync.log`;
+**The daily job stopped syncing.** Check `~/Library/Logs/codex-sync.log` (macOS)
+or `%USERPROFILE%\.codex-sync\sync.log` (Windows);
 the last lines name the file that failed and why. An unresolved conflict makes
 push fail until you run `codex-sync conflicts`.
 
@@ -559,7 +618,8 @@ locally before upload, so the storage provider only sees ciphertext and
 filenames. Passphrase keys are derived with Argon2id and the fixed salt
 `sha256("codex-sync-v1")`, so the same passphrase gives the same key on every
 machine — and a different key than claude-sync would derive. Config, key and
-state live in `~/.codex-sync/` with `0600`/`0700` permissions; note that the
+state live in `~/.codex-sync/` with `0600`/`0700` permissions (on Windows, the
+access rules of your profile folder apply instead); note that the
 storage credentials in `config.yaml` are stored in plaintext there.
 
 Details, threat model and the inherited audit: [docs/security.md](docs/security.md)
@@ -575,8 +635,11 @@ and [SECURITY-AUDIT.md](SECURITY-AUDIT.md). To report a vulnerability, see
   conflict sidecar instead of a merged transcript.
 - Project organization, automations and the memories database live only in
   SQLite and are not synced.
-- macOS only for now: the desktop refresh and the launchd scheduler are
-  macOS-specific, and the sync commands are untested elsewhere.
+- Windows support is new. CI runs the full test suite there, plus a two-device
+  sync with the real Codex engine, but `desktop refresh` has not been confirmed
+  against the installed Windows desktop app yet. Reports are welcome.
+- Linux binaries are published and the test suite runs on Linux, but there is no
+  scheduler or desktop refresh for it.
 - No Homebrew or npm package yet — download a release binary or build from
   source.
 

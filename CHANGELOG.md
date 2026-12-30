@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- Windows support. Pull and push translate paths between macOS, Linux and Windows inside synced files, at every level of JSON escaping. `desktop refresh` finds the Windows app's engine and its running processes. `scripts/windows/install-task.ps1` registers a daily scheduled task.
+- CI runs the test suite on Windows, and an end-to-end test (`-tags=e2e`) that syncs two devices through the real binary and has the Codex engine index the pulled session.
+
+### Fixed
+
+- **Windows binaries up to 0.1.1 corrupted pulled sessions**: `${HOME}` became `C:\Users\you` inside JSON without escaping the backslashes, and local Windows paths were uploaded untranslated. After upgrading, pull such sessions again on a clean Codex home rather than pushing the damaged copies.
+- `session_index.jsonl` and `history.jsonl` are merged in their portable form, so an entry that mentions a path is not duplicated when the devices spell it differently.
+- Windows: writes retry while a virus scanner briefly holds a file, directory junctions are skipped like symlinks, `paths` accepts backslashes, file names Windows would silently change are refused, the classic console shows colors, and `conflicts` shows file sizes when no `diff` command is installed.
+
 ## [0.1.1] - 2026-09-20
 
 ### Added

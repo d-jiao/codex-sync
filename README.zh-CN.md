@@ -16,8 +16,8 @@ Mac 上开始对话，到另一台上接着聊；配置、规则、技能和记�
 - **合并，而不是覆盖。** 线程名称和提示词历史会在多台机器之间取并集；两边都改过的文件会成为冲突，由你来解决，绝不会被悄悄覆盖。
 - **默认谨慎。** 首次 pull 会提供备份选项，被移除的文件会进入回收目录，空的存储桶绝不会清空你的本地文件。
 
-codex-sync 是 [claude-sync](https://github.com/tawanorg/claude-sync)（MIT）的分支：保留了同步引擎，重写了所有与 Codex 相关的部分，详见 [NOTICE](NOTICE)。项目仍处于早期阶段（v0.x）：面向 macOS，由作者在两台
-Mac 上测试。欢迎提交 issue 和 pull request。
+codex-sync 是 [claude-sync](https://github.com/tawanorg/claude-sync)（MIT）的分支：保留了同步引擎，重写了所有与 Codex 相关的部分，详见 [NOTICE](NOTICE)。项目仍处于早期阶段（v0.x）：支持 macOS 和 Windows。作者每天在两台
+Mac 之间使用，Windows 版本在 CI 中测试。欢迎提交 issue 和 pull request。
 
 ## 目录
 
@@ -55,7 +55,7 @@ codex-sync 以这些文件为准：
 
 ## 安装
 
-要求：macOS，以及一个受支持的服务商提供的存储桶（见下一节）。从源码构建还需要
+要求：macOS 或 Windows 10/11，以及一个受支持的服务商提供的存储桶（见下一节）。从源码构建还需要
 [Go](https://go.dev/dl/) 1.24 或更高版本。
 
 从[最新发布版](https://github.com/d-jiao/codex-sync/releases/latest)下载适合你平台的文件，用一同发布的
@@ -69,7 +69,24 @@ xattr -d com.apple.quarantine ~/.local/bin/codex-sync   # 清除下载文件的�
 codex-sync --version
 ```
 
-或者从源码构建：
+**Windows：** 请使用 0.2.0 或更高版本，更早的 Windows 程序在 pull 时会写出无效的会话文件。在 PowerShell
+中运行（Arm 电脑请把 `amd64` 换成 `arm64`）：
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\codex-sync"
+$url = "https://github.com/d-jiao/codex-sync/releases/latest/download"
+New-Item -ItemType Directory -Force $dir | Out-Null
+Invoke-WebRequest "$url/codex-sync-windows-amd64.exe" -OutFile "$dir\codex-sync.exe"
+Invoke-WebRequest "$url/checksums.txt" -OutFile "$dir\checksums.txt"
+(Get-FileHash "$dir\codex-sync.exe").Hash        # 与下一行的结果比较
+Select-String windows-amd64 "$dir\checksums.txt"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$dir", "User")
+```
+
+打开新的终端，运行 `codex-sync --version`。程序没有签名，SmartScreen 可能会要求确认。如果你在 WSL 中使用
+Codex，请在 WSL 里安装 Linux 版本，因为 WSL 有自己的 `~/.codex`。
+
+或者从源码构建（macOS）：
 
 ```bash
 git clone https://github.com/d-jiao/codex-sync
@@ -195,7 +212,9 @@ codex-sync pull
 pull 时。如果这台机器的 `~/.codex` 中已有文件，pull 会显示将发生哪些变化，并可先把它们备份到
 `~/.codex.backup.<timestamp>`，见[首次拉取到已有文件的机器](#首次拉取到已有文件的机器)。
 
-### 5. 可选：用 launchd 每天同步
+### 5. 可选：每天自动同步
+
+**macOS（launchd）：**
 
 ```bash
 make install-launchd     # 先安装程序，再安装定时任务
@@ -212,6 +231,17 @@ make uninstall-launchd   # 移除定时任务
 launchd 任务读不到你的 shell 环境变量。如果你使用自定义的 Codex 目录，请运行
 `CODEX_HOME=/path/to/home make install-launchd`，这个值会在安装时写入任务（要修改就重新运行一次）。CLI
 本身没有内置定时功能。
+
+**Windows（任务计划程序）：** 下载 [`install-task.ps1`](scripts/windows/install-task.ps1)，然后在 PowerShell 中运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install-task.ps1              # 安装并立即运行一次
+powershell -ExecutionPolicy Bypass -File install-task.ps1 -Uninstall   # 移除
+```
+
+它会为当前用户注册一个任务，不需要管理员权限：每天 03:00 先 pull 再 push，错过的运行会在你登录后尽快补上。日志在
+`%USERPROFILE%\.codex-sync\sync.log`。如果设置了 `CODEX_HOME`，安装时会写入任务。任务启动时可能会短暂闪过一个
+PowerShell 窗口。
 
 ## 日常使用
 
@@ -312,6 +342,22 @@ exclude:
 
 主目录路径可以跨机器使用：rollout、历史和索引文件中的 `cwd` 字段，以及 `config.toml` / `AGENTS.md`
 中的路径，上传时会改写为 `${HOME}` 标记，拉取时再还原，所以两台机器的用户名不同也没问题。
+
+### 在 macOS 和 Windows 之间同步
+
+对话可以双向同步。Mac 上 `/Users/you/code/app` 中的项目，在 PC 上对应 `C:\Users\you\code\app`。如果项目放在别处，
+请在两台机器的 `~/.codex-sync/config.yaml` 中给该位置取相同的名字：
+
+```yaml
+path_map:
+  'D:\work': WORK      # 在 PC 上；在 Mac 上写 ~/work: WORK
+```
+
+- 只会转换路径，不会同步项目文件本身；项目文件请用 Git。
+- 正文和命令输出中的路径，在 Windows 上会使用正斜杠（`C:/Users/you/...`），这同样有效；工作目录使用反斜杠。
+- `config.toml` 中常有只适用于某个系统的命令和沙箱设置。混用两种系统时，请选择 `--scope sessions`，或运行
+  `codex-sync paths remove config.toml`。
+- Windows 不允许的文件名（`a:b`、`NUL`、以点结尾）会在 Windows 上报错，而不会以别的名字保存。
 
 ## 同步的具体行为
 
@@ -432,6 +478,8 @@ codex-sync desktop refresh     # 之前已拉取过，只刷新
   仍会完成拉取，然后提示应用正在运行，并以非零状态退出，因此 `pull --desktop && push` 会停在这里；请退出应用，再运行
   `codex-sync desktop refresh`。
 - 可以放心地重复运行。
+- 在 Windows 上，应用的引擎位于 `%LOCALAPPDATA%\OpenAI\Codex\bin`，由应用在首次启动时放入。如果应用设置为在 WSL
+  中运行智能体，线程会保存在 WSL 里，这个命令无法处理。
 - 使用的是 ChatGPT 应用自带的引擎；可用 `--codex-bin` 或 `$CODEX_BIN` 指定其他引擎。不同版本的引擎可能会迁移所有
   Codex 数据库，所以会把它们全部备份（引擎的日志库除外）。
 - 备份会不断累积：每次运行都会写入一份完整副本，历史较多时远超 100 MB。没有任何东西会引用它们，旧的
@@ -459,7 +507,8 @@ codex-sync push             # 从这台机器重新上传
 **桌面应用中看不到拉取的线程。** 见[在桌面应用中查看拉取的线程](#在桌面应用中查看拉取的线程)。如果 `desktop refresh`
 提示应用正在运行，请退出它（以及所有 `codex` 进程）后重试。
 
-**launchd 任务不再同步。** 查看 `~/Library/Logs/codex-sync.log`，最后几行会写明哪个文件失败以及原因。只要有未解决的冲突，push
+**定时任务不再同步。** 查看 `~/Library/Logs/codex-sync.log`（macOS）或
+`%USERPROFILE%\.codex-sync\sync.log`（Windows），最后几行会写明哪个文件失败以及原因。只要有未解决的冲突，push
 就会一直失败，直到你运行 `codex-sync conflicts`。
 
 **找回被 pull 移除的文件。** 到 `~/.codex-sync/trash/<timestamp>/` 中查找；文件保留了原来的相对路径。
@@ -468,7 +517,7 @@ codex-sync push             # 从这台机器重新上传
 
 与 claude-sync 的模型相同：gzip → age（X25519 / ChaCha20-Poly1305），上传前在本地加密，存储服务商只能看到密文和文件名。口令密钥由
 Argon2id 和固定的盐 `sha256("codex-sync-v1")` 派生，因此相同的口令在每台机器上得到相同的密钥，但与 claude-sync
-派生出的密钥不同。配置、密钥和状态存放在 `~/.codex-sync/` 中，权限为 `0600`/`0700`；请注意，`config.yaml`
+派生出的密钥不同。配置、密钥和状态存放在 `~/.codex-sync/` 中，权限为 `0600`/`0700`（在 Windows 上由用户文件夹自身的访问权限保护）；请注意，`config.yaml`
 中的存储凭证是明文保存的。
 
 细节、威胁模型和沿用的审计报告见 [docs/security.md](docs/security.md) 和
@@ -480,7 +529,9 @@ Argon2id 和固定的盐 `sha256("codex-sync-v1")` 派生，因此相同的口�
   桌面应用中，在 CLI 中也没有名称。
 - 不要在两次同步之间在两台机器上继续同一个线程；那样得到的是冲突副本，而不是合并后的对话记录。
 - 项目分组、自动化任务和记忆数据库只存在于 SQLite 中，不会同步。
-- 目前仅支持 macOS：桌面刷新和 launchd 定时任务是 macOS 专用的，同步命令未在其他系统上测试过。
+- Windows 支持刚刚加入。CI 会在 Windows 上运行全部测试，并用真实的 Codex 引擎完成一次双设备同步；但 `desktop refresh`
+  还没有在已安装的 Windows 桌面应用上确认过，欢迎反馈。
+- Linux 有发布的程序，测试也在 Linux 上运行，但没有定时任务和桌面刷新。
 - 还没有 Homebrew 或 npm 包：请下载发布版的二进制文件，或从源码构建。
 
 ## 参与贡献

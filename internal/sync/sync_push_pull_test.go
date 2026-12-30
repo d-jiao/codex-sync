@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -793,7 +794,7 @@ func TestPullSetsRestrictivePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat file failed: %v", err)
 	}
-	if got := fi.Mode().Perm(); got != 0600 {
+	if got := fi.Mode().Perm(); got != 0600 && runtime.GOOS != "windows" {
 		t.Errorf("Expected file mode 0600, got %o", got)
 	}
 
@@ -803,7 +804,7 @@ func TestPullSetsRestrictivePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat dir failed: %v", err)
 	}
-	if got := di.Mode().Perm(); got != 0700 {
+	if got := di.Mode().Perm(); got != 0700 && runtime.GOOS != "windows" {
 		t.Errorf("Expected dir mode 0700, got %o", got)
 	}
 }

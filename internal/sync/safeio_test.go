@@ -3,6 +3,7 @@ package sync
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +86,7 @@ func TestWriteLocalFileAtomicReplacesContentInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0600 && runtime.GOOS != "windows" {
 		t.Errorf("perm = %v, want 0600", info.Mode().Perm())
 	}
 

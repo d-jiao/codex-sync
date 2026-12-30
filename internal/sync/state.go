@@ -135,7 +135,7 @@ func (s *SyncState) Save() error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("failed to flush state: %w", err)
 	}
-	if err := os.Rename(tmpPath, statePath); err != nil {
+	if err := replaceFile(tmpPath, statePath); err != nil {
 		return fmt.Errorf("failed to write state: %w", err)
 	}
 
@@ -277,7 +277,7 @@ func GetLocalFiles(claudeDir string, syncPaths []string, excludeFn ...func(strin
 					return nil
 				}
 				// Skip symlinks
-				if fi.Mode()&os.ModeSymlink != 0 {
+				if fi.Mode()&os.ModeSymlink != 0 || isDirectoryJunction(path, fi) {
 					return nil
 				}
 				// Skip excluded files
@@ -297,14 +297,26 @@ func GetLocalFiles(claudeDir string, syncPaths []string, excludeFn ...func(strin
 				continue
 			}
 			// Skip excluded files
-			if isExcluded != nil && isExcluded(syncPath) {
+			relPath := filepath.ToSlash(syncPath)
+			if isExcluded != nil && isExcluded(relPath) {
 				continue
 			}
-			files[syncPath] = info
+			files[relPath] = info
 		}
 	}
 
 	return files, nil
+}
+
+// isDirectoryJunction reports a Windows junction, the link type Windows users
+// create without administrator rights. Go does not flag it as a symlink, but it
+// has to be skipped like one: it cannot be read as a file.
+func isDirectoryJunction(path string, fi os.FileInfo) bool {
+	if fi.Mode()&os.ModeIrregular == 0 {
+		return false
+	}
+	target, err := os.Stat(path)
+	return err != nil || target.IsDir()
 }
 
 type FileChange struct {
