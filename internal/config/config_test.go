@@ -94,6 +94,7 @@ func TestSaveAndLoad(t *testing.T) {
 	// Create a temporary directory to use as home
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 
 	// Create config directory
 	configDir := filepath.Join(tmpDir, ConfigDir)
@@ -162,6 +163,7 @@ encryption_key_path: ~/.codex-sync/age-key.txt
 func TestLoadNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 
 	_, err := Load()
 	if err == nil {
@@ -176,6 +178,7 @@ func TestLoadNotFound(t *testing.T) {
 func TestExists(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 
 	// Should not exist initially
 	if Exists() {

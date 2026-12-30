@@ -244,5 +244,5 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("failed to close temp file: %w", err)
 	}
-	return os.Rename(tmpName, path)
+	return replaceFile(tmpName, path)
 }

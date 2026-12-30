@@ -25,7 +25,8 @@ import (
 //
 // The mapper rewrites two things:
 //   - remote keys:   projects/-Users-alice-my-app/... -> projects/${HOME}-my-app/...
-//   - file content:  /Users/alice -> ${HOME} (cwd fields, tool paths)
+//   - file content:  /Users/alice -> ${HOME} (cwd fields, tool paths); Windows
+//     paths are handled in winpath.go
 //
 // HOME is always mapped. Additional prefixes (e.g. ~/work on one machine,
 // ~/Projects on another) can be mapped via the path_map config, with both
@@ -40,7 +41,8 @@ type pathMapping struct {
 	localPath string // absolute local path, no trailing slash
 	encLocal  string // localPath in the upstream project directory encoding
 	normRe    *regexp.Regexp
-	normRepl  []byte // replacement template: token ($-escaped) + boundary group
+	normRepl  []byte       // replacement template: token ($-escaped) + boundary group
+	win       *windowsPath // set when localPath is a Windows path; replaces normRe
 }
 
 var pathTokenNameRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
@@ -57,6 +59,19 @@ func NewPathMapper(homeDir string, userMap map[string]string) (*PathMapper, erro
 		}
 		if !pathTokenNameRe.MatchString(name) {
 			return fmt.Errorf("invalid path_map token %q: use uppercase letters, digits, underscores (e.g. WORK)", name)
+		}
+		if win := parseWindowsPath(localPath); win != nil {
+			if win.drive == 0 && name != "HOME" {
+				return fmt.Errorf("path_map: %s is a network path; map it to a drive letter and use that", localPath)
+			}
+			localPath = strings.TrimRight(localPath, `\/`)
+			m.mappings = append(m.mappings, pathMapping{
+				name:      name,
+				localPath: localPath,
+				encLocal:  EncodeClaudePath(localPath),
+				win:       win,
+			})
+			return nil
 		}
 		// Boundary-aware: only replace the path when it is not followed by a
 		// name character, so /Users/merv never matches inside /Users/mervynlally.
@@ -174,23 +189,32 @@ func (m *PathMapper) ResolveRelPath(relPath string) (string, bool) {
 
 // NormalizeContent replaces this device's mapped path prefixes with portable
 // tokens in file content. Replacement is boundary-aware so one user's home
-// path never matches inside a longer username.
-func (m *PathMapper) NormalizeContent(data []byte) []byte {
+// path never matches inside a longer username. relPath selects the escaping
+// rules, which matter for Windows paths only (see winpath.go).
+func (m *PathMapper) NormalizeContent(relPath string, data []byte) []byte {
 	if m == nil {
 		return data
 	}
 	for _, mp := range m.mappings {
+		if mp.win != nil {
+			data = mp.win.normalize(data, pathToken(mp.name), contentFormatOf(relPath))
+			continue
+		}
 		data = mp.normRe.ReplaceAll(data, mp.normRepl)
 	}
 	return data
 }
 
 // ResolveContent replaces portable tokens with this device's local paths.
-func (m *PathMapper) ResolveContent(data []byte) []byte {
+func (m *PathMapper) ResolveContent(relPath string, data []byte) []byte {
 	if m == nil {
 		return data
 	}
 	for _, mp := range m.mappings {
+		if mp.win != nil {
+			data = mp.win.resolve(data, pathToken(mp.name), contentFormatOf(relPath))
+			continue
+		}
 		data = bytes.ReplaceAll(data, []byte(pathToken(mp.name)), []byte(mp.localPath))
 	}
 	return data
@@ -209,13 +233,19 @@ var portableContentFiles = map[string]bool{
 	"AGENTS.md":           true,
 }
 
+// stripConflictSuffix maps a conflict sidecar to the path it belongs to.
+func stripConflictSuffix(relPath string) string {
+	if i := strings.Index(relPath, ".conflict."); i >= 0 {
+		return relPath[:i]
+	}
+	return relPath
+}
+
 // IsPortableContentPath reports whether content path translation applies to
 // this relative path. Conflict copies (path.conflict.<timestamp>) inherit the
 // base path's rule. Attachments are user files and are copied verbatim.
 func IsPortableContentPath(relPath string) bool {
-	if i := strings.Index(relPath, ".conflict."); i >= 0 {
-		relPath = relPath[:i]
-	}
+	relPath = stripConflictSuffix(relPath)
 	if portableContentFiles[relPath] {
 		return true
 	}

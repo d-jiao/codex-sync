@@ -23,6 +23,9 @@ jobs:
       - name: Run all tests
         run: go test -v ./...
 
+      - name: Two devices through the binary
+        run: go test -tags=e2e -v ./integration/
+
       - name: Run coverage on library packages
         run: |
           go test -coverprofile=coverage.out -covermode=atomic \
@@ -55,6 +58,36 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.24'
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Run all tests
+        run: go test -v ./...
+
+      - name: Install the Codex engine
+        run: npm install --global @openai/codex
+
+      - name: Two devices through the binary, indexed by the real engine
+        env:
+          CODEX_E2E_BIN: codex
+        run: |
+          codex --version
+          go test -tags=e2e -v ./integration/
+
+      - name: Scheduled task (Windows PowerShell)
+        shell: powershell
+        run: ./scripts/windows/test-task.ps1
 
   lint:
     runs-on: ubuntu-latest

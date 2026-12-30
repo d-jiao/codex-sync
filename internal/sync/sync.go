@@ -651,7 +651,7 @@ func (s *Syncer) uploadFile(ctx context.Context, relativePath string) error {
 
 	// Replace machine-specific paths with portable tokens in session content
 	if IsPortableContentPath(relativePath) {
-		data = s.paths.NormalizeContent(data)
+		data = s.paths.NormalizeContent(relativePath, data)
 	}
 
 	// Compress
@@ -720,6 +720,19 @@ func remoteChanged(remote storage.ObjectInfo, state *FileState) bool {
 
 // fetchRemote downloads, decrypts, decompresses and de-tokenizes one remote object.
 func (s *Syncer) fetchRemote(ctx context.Context, relativePath, remoteKey string) ([]byte, error) {
+	data, err := s.fetchRemotePortable(ctx, remoteKey)
+	if err != nil {
+		return nil, err
+	}
+	if IsPortableContentPath(relativePath) {
+		data = s.paths.ResolveContent(relativePath, data)
+	}
+	return data, nil
+}
+
+// fetchRemotePortable downloads, decrypts and decompresses one remote object,
+// leaving its path tokens in place.
+func (s *Syncer) fetchRemotePortable(ctx context.Context, remoteKey string) ([]byte, error) {
 	encrypted, err := s.storage.Download(ctx, remoteKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download: %w", err)
@@ -733,9 +746,6 @@ func (s *Syncer) fetchRemote(ctx context.Context, relativePath, remoteKey string
 		if data, err = gzipDecompress(data); err != nil {
 			return nil, fmt.Errorf("failed to decompress: %w", err)
 		}
-	}
-	if IsPortableContentPath(relativePath) {
-		data = s.paths.ResolveContent(data)
 	}
 	return data, nil
 }
@@ -872,7 +882,7 @@ func (s *Syncer) moveToTrash(relPath, batch string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
 		return fmt.Errorf("failed to create trash directory: %w", err)
 	}
-	if err := os.Rename(src, dst); err == nil {
+	if err := replaceFile(src, dst); err == nil {
 		return nil
 	}
 	data, err := os.ReadFile(src)
@@ -893,7 +903,10 @@ func (s *Syncer) mergeRemote(ctx context.Context, relativePath string, remoteObj
 	if stateFile != nil && localExists && !remoteChanged(remoteObj, stateFile) {
 		return false, nil // remote unchanged since we last merged it
 	}
-	remoteData, err := s.fetchRemote(ctx, relativePath, remoteObj.Key)
+	// Merge in the portable form. A Windows path has several local spellings, so
+	// comparing local lines with resolved remote ones would miss that they are
+	// the same entry and keep both.
+	remoteData, err := s.fetchRemotePortable(ctx, remoteObj.Key)
 	if err != nil {
 		return false, err
 	}
@@ -907,10 +920,12 @@ func (s *Syncer) mergeRemote(ctx context.Context, relativePath string, remoteObj
 			return false, fmt.Errorf("failed to read local file: %w", err)
 		}
 	}
-	merged, err := MergeJSONL(relativePath, localData, remoteData)
+	merged, err := MergeJSONL(relativePath, s.paths.NormalizeContent(relativePath, localData), remoteData)
 	if err != nil {
 		return false, err
 	}
+	merged = s.paths.ResolveContent(relativePath, merged)
+	remoteData = s.paths.ResolveContent(relativePath, remoteData)
 	if err := writeLocalFileAtomic(s.claudeDir, relativePath, merged, 0600); err != nil {
 		return false, fmt.Errorf("failed to write merged file: %w", err)
 	}

@@ -10,6 +10,9 @@ chmod +x codex-sync-darwin-arm64
 mv codex-sync-darwin-arm64 ~/.local/bin/codex-sync
 ```
 
+On Windows, save `codex-sync-windows-amd64.exe` as `codex-sync.exe` in a directory
+on your `PATH`; the README has the PowerShell commands.
+
 macOS will quarantine a downloaded binary; clear it with
 `xattr -d com.apple.quarantine ~/.local/bin/codex-sync`.
 

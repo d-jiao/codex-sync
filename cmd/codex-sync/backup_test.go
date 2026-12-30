@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/d-jiao/codex-sync/internal/config"
@@ -15,6 +16,7 @@ import (
 func TestCreateBackupSetsRestrictivePermissions(t *testing.T) {
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)
+	t.Setenv("USERPROFILE", tmpHome) // the home directory on Windows
 	t.Setenv("CODEX_HOME", "")
 
 	// Populate the Codex base dir with a file inside a syncable subdirectory so that
@@ -39,7 +41,7 @@ func TestCreateBackupSetsRestrictivePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat backupDir failed: %v", err)
 	}
-	if got := bi.Mode().Perm(); got != 0700 {
+	if got := bi.Mode().Perm(); got != 0700 && runtime.GOOS != "windows" {
 		t.Errorf("Expected backup root mode 0700, got %o", got)
 	}
 
@@ -49,7 +51,7 @@ func TestCreateBackupSetsRestrictivePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat backup skills dir failed: %v", err)
 	}
-	if got := di.Mode().Perm(); got != 0700 {
+	if got := di.Mode().Perm(); got != 0700 && runtime.GOOS != "windows" {
 		t.Errorf("Expected backup nested dir mode 0700, got %o", got)
 	}
 
@@ -59,7 +61,7 @@ func TestCreateBackupSetsRestrictivePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat backup file failed: %v", err)
 	}
-	if got := fi.Mode().Perm(); got != 0600 {
+	if got := fi.Mode().Perm(); got != 0600 && runtime.GOOS != "windows" {
 		t.Errorf("Expected backup file mode 0600, got %o", got)
 	}
 }
@@ -71,6 +73,7 @@ func TestCreateBackupSetsRestrictivePermissions(t *testing.T) {
 func TestCreateBackupHonorsExcludes(t *testing.T) {
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)
+	t.Setenv("USERPROFILE", tmpHome) // the home directory on Windows
 	t.Setenv("CODEX_HOME", "")
 
 	baseDir := config.BaseDir()

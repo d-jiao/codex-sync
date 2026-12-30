@@ -113,6 +113,7 @@ type AddResult struct {
 // If the path was previously excluded, conflicting excludes are removed.
 // Returns details about what changed.
 func (m *Manager) Add(path string) AddResult {
+	path = filepath.ToSlash(path) // config entries use "/" on every platform
 	result := AddResult{}
 
 	if err := ValidatePath(path); err != nil {
@@ -175,6 +176,7 @@ type RemoveResult struct {
 // Default paths are also added to excludes so they stay off after reset.
 // Custom paths are simply removed.
 func (m *Manager) Remove(path string) RemoveResult {
+	path = filepath.ToSlash(path) // config entries use "/" on every platform
 	result := RemoveResult{}
 
 	// Find the path
@@ -236,6 +238,7 @@ type AddExcludeResult struct {
 // Returns an error indicator if the pattern matches a top-level sync path
 // (user should use Remove instead).
 func (m *Manager) AddExclude(pattern string) AddExcludeResult {
+	pattern = filepath.ToSlash(pattern) // config entries use "/" on every platform
 	result := AddExcludeResult{}
 
 	// Check if it matches a sync path (should use Remove instead)
@@ -267,6 +270,7 @@ type RemoveExcludeResult struct {
 
 // RemoveExclude removes a pattern from the exclude list.
 func (m *Manager) RemoveExclude(pattern string) RemoveExcludeResult {
+	pattern = filepath.ToSlash(pattern) // config entries use "/" on every platform
 	result := RemoveExcludeResult{}
 
 	found := -1

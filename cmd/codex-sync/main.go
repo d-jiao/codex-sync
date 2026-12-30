@@ -52,6 +52,7 @@ const (
 )
 
 func main() {
+	enableANSI()
 	rootCmd := &cobra.Command{
 		Use:     "codex-sync",
 		Short:   "Sync Codex sessions across devices",
@@ -1818,8 +1819,8 @@ func showDiff(localPath, conflictPath string) {
 		// diff returns exit code 1 when files differ, which is expected
 		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			// Files differ, this is normal
-		} else if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 2 {
-			// diff command failed
+		} else {
+			// diff failed, or is not installed (Windows has none)
 			fmt.Printf("        %sCould not run diff command%s\n", colorDim, colorReset)
 
 			// Fall back to showing file sizes

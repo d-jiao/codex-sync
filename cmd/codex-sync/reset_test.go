@@ -34,6 +34,7 @@ func seedConfigDir(t *testing.T, home string) (configDir, trashed string) {
 func TestResetClearsConfigDir(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 	configDir, _ := seedConfigDir(t, tmpDir)
 
 	removed, err := resetLocalFiles(configDir)
@@ -57,6 +58,7 @@ func TestResetClearsConfigDir(t *testing.T) {
 func TestResetKeepsTrash(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 	configDir, trashed := seedConfigDir(t, tmpDir)
 
 	if _, err := resetLocalFiles(configDir); err != nil {
@@ -73,6 +75,7 @@ func TestResetKeepsTrash(t *testing.T) {
 func TestResetClearsStateFile(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 
 	// Create config dir and state file
 	configDir := filepath.Join(tmpDir, ".codex-sync")
@@ -105,6 +108,7 @@ func TestResetClearsStateFile(t *testing.T) {
 func TestResetPreservesBaseDir(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
+	t.Setenv("USERPROFILE", tmpDir) // the home directory on Windows
 	t.Setenv("CODEX_HOME", "")
 
 	configDir, _ := seedConfigDir(t, tmpDir)

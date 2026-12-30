@@ -8,32 +8,37 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-// fakeEngine writes a wrapper script that re-runs this test binary as a fake
-// `codex app-server`; every request it receives is appended to logPath.
+// TestMain turns the test binary into a fake `codex app-server` when it was
+// spawned through fakeEngine, which needs no shell and so works on Windows too.
+func TestMain(m *testing.M) {
+	if os.Getenv("GO_WANT_HELPER_PROCESS") == "1" {
+		runFakeEngine()
+	}
+	os.Exit(m.Run())
+}
+
+// fakeEngine returns an engine binary: this test binary, switched by the
+// environment to runFakeEngine. Every request it receives is appended to logPath.
 func fakeEngine(t *testing.T, logPath, mode string) string {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join(t.TempDir(), "codex")
-	body := fmt.Sprintf("#!/bin/sh\nGO_WANT_HELPER_PROCESS=1 FAKE_CODEX_LOG=%q FAKE_CODEX_MODE=%q exec %q -test.run=TestHelperProcess -- \"$@\"\n", logPath, mode, exe)
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return script
+	t.Setenv("GO_WANT_HELPER_PROCESS", "1")
+	t.Setenv("FAKE_CODEX_LOG", logPath)
+	t.Setenv("FAKE_CODEX_MODE", mode)
+	return exe
 }
 
-// TestHelperProcess is the fake app-server; it is only active when spawned by fakeEngine.
-func TestHelperProcess(t *testing.T) {
-	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
-		return
-	}
+// runFakeEngine is the fake app-server. It never returns.
+func runFakeEngine() {
 	args := os.Args[len(os.Args)-2:]
 	if strings.Join(args, " ") != "app-server --stdio" {
 		_, _ = fmt.Fprintf(os.Stderr, "unexpected args %v\n", os.Args)
@@ -47,7 +52,11 @@ func TestHelperProcess(t *testing.T) {
 	if mode == "orphan" {
 		// A grandchild that inherits our stderr and outlives us, like an MCP
 		// server the real engine spawns; it must not keep the client waiting.
+		// Not this test binary: Windows could not delete it while it runs.
 		child := exec.Command("sleep", "20")
+		if runtime.GOOS == "windows" {
+			child = exec.Command("ping", "-n", "20", "127.0.0.1")
+		}
 		child.Stderr = os.Stderr
 		if err := child.Start(); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)

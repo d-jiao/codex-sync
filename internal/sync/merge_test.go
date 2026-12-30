@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -99,7 +100,7 @@ func TestWriteFileAtomicCreatesParentAndSetsPerm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0600 && runtime.GOOS != "windows" {
 		t.Errorf("perm = %o, want 600", info.Mode().Perm())
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(p)); len(entries) != 1 {

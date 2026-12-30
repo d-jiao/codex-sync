@@ -5,14 +5,16 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
-// AppEngine is the engine bundled with the ChatGPT desktop app. It is preferred
-// over a `codex` on PATH because the databases must be written by the same
-// engine version the app runs.
-const AppEngine = "/Applications/ChatGPT.app/Contents/Resources/codex"
+// macAppEngine is the engine bundled with the ChatGPT desktop app on macOS. The
+// app's engine is preferred over a `codex` on PATH because the databases must be
+// written by the same engine version the app runs.
+const macAppEngine = "/Applications/ChatGPT.app/Contents/Resources/codex"
 
 // EngineEnv names the environment variable that overrides the engine binary.
 const EngineEnv = "CODEX_BIN"
@@ -46,7 +48,48 @@ func Providers(baseDir string) []string {
 // ResolveEngine picks the engine binary: the explicit flag value, then $CODEX_BIN,
 // then the ChatGPT app's bundled engine when installed, else `codex` on PATH.
 func ResolveEngine(flag string) string {
-	return resolveEngine(flag, os.Getenv(EngineEnv), AppEngine)
+	return resolveEngine(flag, os.Getenv(EngineEnv), appEngine())
+}
+
+// appEngine returns the path of the desktop app's engine, or "" when unknown.
+func appEngine() string {
+	if runtime.GOOS != "windows" {
+		return macAppEngine
+	}
+	// The app itself honors this override.
+	if p := os.Getenv("CODEX_CLI_PATH"); p != "" {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return windowsAppEngine(os.Getenv("LOCALAPPDATA"))
+}
+
+// windowsAppEngine finds the engine of the Microsoft Store app. The copy inside
+// the package cannot be started from outside it, so the app copies it to
+// %LOCALAPPDATA%\OpenAI\Codex\bin, directly or in a directory per build. The
+// newest one is what the app last ran.
+func windowsAppEngine(localAppData string) string {
+	if localAppData == "" {
+		return ""
+	}
+	bin := filepath.Join(localAppData, "OpenAI", "Codex", "bin")
+	candidates := []string{filepath.Join(bin, "codex.exe")}
+	entries, _ := os.ReadDir(bin)
+	for _, e := range entries {
+		// .staging-* holds a copy in progress.
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			candidates = append(candidates, filepath.Join(bin, e.Name(), "codex.exe"))
+		}
+	}
+	var newest string
+	var at time.Time
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() && (newest == "" || info.ModTime().After(at)) {
+			newest, at = c, info.ModTime()
+		}
+	}
+	return newest
 }
 
 func resolveEngine(flag, env, app string) string {

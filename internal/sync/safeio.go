@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -21,6 +22,11 @@ const maxConflictSidecars = 1000
 // to redirect remote content outside the Codex home.
 func safeLocalPath(root, rel string) (string, error) {
 	cleanRoot := filepath.Clean(root)
+	if runtime.GOOS == "windows" {
+		if err := checkWindowsName(rel); err != nil {
+			return "", err
+		}
+	}
 	rel = filepath.FromSlash(rel)
 	if rel == "" || filepath.IsAbs(rel) {
 		return "", fmt.Errorf("refusing to write %q: not a relative path inside %s", rel, cleanRoot)
