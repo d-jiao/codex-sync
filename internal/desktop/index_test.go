@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -38,10 +39,6 @@ func fakeEngine(t *testing.T, logPath, mode string) string {
 
 // runFakeEngine is the fake app-server. It never returns.
 func runFakeEngine() {
-	if os.Getenv("FAKE_CODEX_MODE") == "sleep" {
-		time.Sleep(20 * time.Second)
-		os.Exit(0)
-	}
 	args := os.Args[len(os.Args)-2:]
 	if strings.Join(args, " ") != "app-server --stdio" {
 		_, _ = fmt.Fprintf(os.Stderr, "unexpected args %v\n", os.Args)
@@ -55,8 +52,11 @@ func runFakeEngine() {
 	if mode == "orphan" {
 		// A grandchild that inherits our stderr and outlives us, like an MCP
 		// server the real engine spawns; it must not keep the client waiting.
-		child := exec.Command(os.Args[0])
-		child.Env = append(os.Environ(), "FAKE_CODEX_MODE=sleep")
+		// Not this test binary: Windows could not delete it while it runs.
+		child := exec.Command("sleep", "20")
+		if runtime.GOOS == "windows" {
+			child = exec.Command("ping", "-n", "20", "127.0.0.1")
+		}
 		child.Stderr = os.Stderr
 		if err := child.Start(); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err)
