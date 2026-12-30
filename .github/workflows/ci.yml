@@ -89,6 +89,14 @@ jobs:
         shell: powershell
         run: ./scripts/windows/test-task.ps1
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Daily launchd agent
+        run: sh scripts/launchd/test-agent.sh
+
   lint:
     runs-on: ubuntu-latest
     steps:

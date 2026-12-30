@@ -56,7 +56,7 @@ mkdir -p /tmp/cs-sandbox && HOME=/tmp/cs-sandbox ./bin/codex-sync init
 | `internal/desktop/` | `desktop refresh`: re-index, thread names, catalog reset for the ChatGPT app |
 | `internal/paths/` | `codex-sync paths` (sync_paths / exclude editing) |
 | `integration/` | real-storage tests (build tag `integration`), a two-device test of the binary (build tag `e2e`) and the manual acceptance script |
-| `scripts/launchd/`, `scripts/windows/` | the daily launchd agent template; the Windows scheduled task |
+| `scripts/launchd/`, `scripts/windows/` | the daily launchd agent; the Windows scheduled task (each an installer and its CI test) |
 | `scripts/release-notes.sh` | extracts one version's CHANGELOG section for the release workflow |
 | `docs/` | design specs and the security model |
 
