@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - Windows support. Pull and push translate paths between macOS, Linux and Windows inside synced files, at every level of JSON escaping. `desktop refresh` finds the Windows app's engine and its running processes. `scripts/windows/install-task.ps1` registers a daily scheduled task.
