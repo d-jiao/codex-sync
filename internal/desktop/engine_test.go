@@ -53,7 +53,7 @@ func TestResolveEnginePrecedence(t *testing.T) {
 
 func TestBackupCopiesDatabasesAndIndex(t *testing.T) {
 	base := t.TempDir()
-	for _, rel := range []string{"state_5.sqlite", "state_5.sqlite-wal", "memories_1.sqlite", "goals_1.sqlite-shm", "logs_2.sqlite", "logs_2.sqlite-wal", "session_index.jsonl", "sqlite/codex-dev.db", "sqlite/codex-dev.db-shm", "sqlite/other.db", "config.toml"} {
+	for _, rel := range []string{"state_5.sqlite", "state_5.sqlite-wal", "memories_1.sqlite", "goals_1.sqlite-shm", "logs_2.sqlite", "logs_2.sqlite-wal", "session_index.jsonl", "sqlite/codex.db", "sqlite/codex.db-wal", "sqlite/codex-dev.db", "sqlite/codex-dev.db-shm", "sqlite/other.db", "config.toml"} {
 		p := filepath.Join(base, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			t.Fatal(err)
@@ -71,7 +71,7 @@ func TestBackupCopiesDatabasesAndIndex(t *testing.T) {
 	if filepath.Dir(dest) != root {
 		t.Errorf("backup dir %q not under %q", dest, root)
 	}
-	for _, rel := range []string{"state_5.sqlite", "state_5.sqlite-wal", "memories_1.sqlite", "goals_1.sqlite-shm", "session_index.jsonl", "sqlite/codex-dev.db", "sqlite/codex-dev.db-shm"} {
+	for _, rel := range []string{"state_5.sqlite", "state_5.sqlite-wal", "memories_1.sqlite", "goals_1.sqlite-shm", "session_index.jsonl", "sqlite/codex.db", "sqlite/codex.db-wal", "sqlite/codex-dev.db", "sqlite/codex-dev.db-shm"} {
 		b, err := os.ReadFile(filepath.Join(dest, filepath.FromSlash(rel)))
 		if err != nil || string(b) != rel {
 			t.Errorf("%s not backed up (%v)", rel, err)

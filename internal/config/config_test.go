@@ -543,6 +543,7 @@ func TestHardExcludesApplyWithoutUserConfig(t *testing.T) {
 	excluded := []string{
 		"auth.json", "installation_id",
 		"state_5.sqlite", "state_5.sqlite-wal", "logs_2.sqlite-shm", "thread_history_1.sqlite",
+		"sqlite/codex.db", "sqlite/codex.db-wal",
 		"sqlite/codex-dev.db", "sqlite/codex-dev.db-wal",
 		"logs/today.log", "logs_2.sqlite",
 		".codex-global-state.json", ".codex-global-state.json.bak", "..codex-global-state.json.tmp-1-abc",

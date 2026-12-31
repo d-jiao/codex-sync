@@ -10,6 +10,10 @@
 
 - The README is a short landing page. Storage providers, scheduling, sync rules and troubleshooting moved to `docs/guide.md`, also in Chinese.
 
+### Fixed
+
+- `desktop refresh` and `pull --desktop` had no effect on the sidebar of current ChatGPT app versions: the app moved its thread catalog from `sqlite/codex-dev.db` to `sqlite/codex.db`, and only the old file was reset. Both are now reset and backed up, the report names the file, and the checkpoint of an interrupted scan is cleared so the next scan starts over.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

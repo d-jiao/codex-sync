@@ -21,7 +21,11 @@ func Backup(baseDir, root string) (string, error) {
 		return "", err
 	}
 	var files []string
-	for _, pattern := range []string{"*.sqlite*", "sqlite/codex-dev.db*"} {
+	patterns := []string{"*.sqlite*"}
+	for _, name := range catalogDBs {
+		patterns = append(patterns, name+"*")
+	}
+	for _, pattern := range patterns {
 		matches, err := filepath.Glob(filepath.Join(baseDir, filepath.FromSlash(pattern)))
 		if err != nil {
 			return "", err
