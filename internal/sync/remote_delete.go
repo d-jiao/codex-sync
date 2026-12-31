@@ -12,6 +12,10 @@ import (
 	"github.com/d-jiao/codex-sync/internal/storage"
 )
 
+// outdatedBatchSuffix names the recycle-bin batch for copies that were already
+// out of date when their session was deleted.
+const outdatedBatchSuffix = "-outdated"
+
 // deleteJob is one file whose remote objects a forced push removes.
 type deleteJob struct {
 	path string
@@ -191,14 +195,20 @@ func (s *Syncer) deleteCopies(ctx context.Context, job deleteJob, batch string) 
 		}
 	}
 
-	for _, obj := range objects {
+	for i, obj := range objects {
+		// An outdated copy gets a batch of its own. Next to the current one,
+		// only a timestamp would tell a restore which of the two to bring back.
+		into := batch
+		if i < len(objects)-1 {
+			into += outdatedBatchSuffix
+		}
 		// Keep a copy before removing anything. This is the part of the
 		// guarantee that does not depend on the provider honouring a
 		// precondition, so a failure here cancels the delete.
-		if err := s.copyToRemoteTrash(ctx, obj.Key, batch); err != nil {
+		if err := s.copyToRemoteTrash(ctx, obj.Key, into); err != nil {
 			return trashed, unverified, fmt.Errorf(
 				"could not copy the remote file to %s%s/ before deleting it, so it was left alone: %w",
-				TrashPrefix, batch, err)
+				TrashPrefix, into, err)
 		}
 		trashed = true
 		if err := s.deleteRemoteObject(ctx, obj.Key, obj.Version); err != nil {

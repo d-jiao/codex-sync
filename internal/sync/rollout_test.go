@@ -406,6 +406,8 @@ func TestForcedPushDeletesBothUploadsAndRestoreBringsBackTheNewer(t *testing.T) 
 	}
 
 	env.syncer.SetAllowRemoteDeletes(true)
+	// A coarse clock (WebDAV reports whole seconds) stamps both copies alike.
+	env.store.freezeTime = time.Now()
 	res := mustPush(t, env)
 	if len(res.Deleted) != 1 || res.Deleted[0] != testRollout {
 		t.Fatalf("deleted: %+v", res)
