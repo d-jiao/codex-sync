@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+**Upgrade every machine.** Older versions keep uploading compressed sessions as separate files.
+
 ### Added
 
 - `scripts/launchd/install-agent.sh`: sets up daily sync on macOS from a downloaded binary, without the source code. `--at HH:MM` changes the time and `--uninstall` removes the agent. `make install-launchd` now uses it.
@@ -16,10 +20,6 @@
 
 - Codex now compresses sessions that have been idle for a week (`.jsonl` becomes `.jsonl.zst`). Each one looked like a deleted file plus a new one, so a push could re-upload the whole history and offer to delete it. Both forms are now one session, stored in the bucket as plain text under its `.jsonl` name.
 - Paths inside compressed sessions were uploaded untranslated, so those sessions opened with the wrong folder on a machine with another home directory. After upgrading, the machine the paths belong to uploads such sessions once more. `push --force` then removes the outdated compressed uploads, keeping copies in the recycle bin.
-- **Upgrade every machine.** Older versions keep uploading the compressed form.
-
-### Fixed
-
 - `desktop refresh` and `pull --desktop` had no effect on the sidebar of current ChatGPT app versions: the app moved its thread catalog from `sqlite/codex-dev.db` to `sqlite/codex.db`, and only the old file was reset. Both are now reset and backed up, the report names the file, and the checkpoint of an interrupted scan is cleared so the next scan starts over.
 - `desktop refresh` and `pull --desktop` could leave pulled sessions out without an error. The ChatGPT app moved its engine, so whatever `codex` was on `PATH` ran instead, and an outdated one skips newer sessions. The new location is used, the report names the engine, and an app whose engine cannot be found is now an error. Sessions from a model provider missing from this machine's `config.toml` are indexed too.
 
