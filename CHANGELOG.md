@@ -9,6 +9,13 @@
 ### Changed
 
 - The README is a short landing page. Storage providers, scheduling, sync rules and troubleshooting moved to `docs/guide.md`, also in Chinese.
+- `push --force` deletes in parallel (ten files at a time). It still copies each file to the recycle bin and checks its version first. Uploads are recorded before deleting starts, so interrupting a long delete does not repeat them.
+
+### Fixed
+
+- Codex now compresses sessions that have been idle for a week (`.jsonl` becomes `.jsonl.zst`). Each one looked like a deleted file plus a new one, so a push could re-upload the whole history and offer to delete it. Both forms are now one session, stored in the bucket as plain text under its `.jsonl` name.
+- Paths inside compressed sessions were uploaded untranslated, so those sessions opened with the wrong folder on a machine with another home directory. After upgrading, the machine the paths belong to uploads such sessions once more. `push --force` then removes the outdated compressed uploads, keeping copies in the recycle bin.
+- **Upgrade every machine.** Older versions keep uploading the compressed form.
 
 ## [0.2.0] - 2026-12-30
 

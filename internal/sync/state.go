@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,9 @@ type FileState struct {
 	// before it existed simply leaves it empty, and comparisons fall back to
 	// Uploaded.
 	RemoteVersion string `json:"remote_version,omitempty"`
+	// NeedsUpload asks the next push to send the file even though its content
+	// is unchanged: the remote copy was stored without path translation.
+	NeedsUpload bool `json:"needs_upload,omitempty"`
 }
 
 type SyncState struct {
@@ -41,6 +45,7 @@ type SyncState struct {
 
 	// savePath is the custom path to save state to (if set)
 	savePath string     `json:"-"`
+	migrated bool       `json:"-"` // entries were re-keyed since loading; worth saving
 	mu       sync.Mutex `json:"-"`
 }
 
@@ -189,6 +194,16 @@ func (s *SyncState) MarkRemote(relativePath string, modified time.Time, version 
 	}
 }
 
+// MarkNeedsUpload makes the next push send relativePath regardless of its hash.
+// Recording a sync (UpdateFile) clears it.
+func (s *SyncState) MarkNeedsUpload(relativePath string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f, ok := s.Files[relativePath]; ok {
+		f.NeedsUpload = true
+	}
+}
+
 func (s *SyncState) GetFile(relativePath string) *FileState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -334,11 +349,29 @@ func (s *SyncState) DetectChanges(claudeDir string, syncPaths []string, excludeF
 	if err != nil {
 		return nil, err
 	}
+	var isExcluded func(string) bool
+	if len(excludeFn) > 0 {
+		isExcluded = excludeFn[0]
+	}
+	localFiles = logicalFiles(localFiles, isExcluded)
+
+	// Hash in parallel: compressed sessions unpack to several gigabytes.
+	paths := make([]string, 0, len(localFiles))
+	for relPath := range localFiles {
+		paths = append(paths, relPath)
+	}
+	hashes := make([]string, len(paths))
+	hashErrs := make([]error, len(paths))
+	forEach(paths, func(n int, relPath string) {
+		hashes[n-1], hashErrs[n-1] = HashContent(claudeDir, relPath)
+	})
 
 	// Check for new or modified files
-	for relPath, info := range localFiles {
-		fullPath := filepath.Join(claudeDir, relPath)
-		hash, err := HashFile(fullPath)
+	for i, relPath := range paths {
+		info, hash, err := localFiles[relPath], hashes[i], hashErrs[i]
+		if errors.Is(err, errUnreadableRollout) {
+			hash, err = "", nil // reported as changed; its own upload then fails
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to hash %s: %w", relPath, err)
 		}
@@ -352,7 +385,7 @@ func (s *SyncState) DetectChanges(claudeDir string, syncPaths []string, excludeF
 				LocalSize: info.Size(),
 				LocalTime: info.ModTime(),
 			})
-		} else if existing.Hash != hash {
+		} else if existing.Hash != hash || hash == "" || existing.NeedsUpload {
 			changes = append(changes, FileChange{
 				Path:      relPath,
 				Action:    "modify",

@@ -114,6 +114,8 @@ var HardExcludes = []string{
 	"version.json", "worktrees",
 	// scratch files and conflict sidecars
 	"*.bak", "*.tmp-*", "*.conflict.*",
+	// files Codex writes for a moment while (de)compressing a session
+	"rollout-compress-*.tmp", ".rollout-materialize-*",
 }
 
 // ProtectedPaths are never uploaded and never written by pull, regardless of

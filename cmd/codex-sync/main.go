@@ -1125,7 +1125,8 @@ last synced is still kept, and reported instead.`,
 				}
 				printPendingDeletes(os.Stdout, result.PendingDeletes)
 				printUnverifiedDeletes(os.Stdout, result.UnverifiedDeletes)
-				printRemoteTrashBatch(os.Stdout, result.TrashBatch, len(result.Deleted))
+				printSuperseded(os.Stdout, len(result.Superseded))
+				printRemoteTrashBatch(os.Stdout, result.TrashBatch, len(result.Deleted)+len(result.Superseded))
 			}
 
 			return reportSyncErrors(cmd, os.Stderr, result.Errors)
@@ -1154,6 +1155,16 @@ func printPendingDeletes(w io.Writer, pending []string) {
 		_, _ = fmt.Fprintf(w, "  %s•%s %s\n", colorDim, colorReset, util.TruncatePath(p, 60))
 	}
 	_, _ = fmt.Fprintf(w, "  Run %scodex-sync push --force%s to delete them remotely too.\n", colorBold, colorReset)
+}
+
+// printSuperseded explains deletions the user did not cause: they are leftovers
+// of releases that stored a session once per form.
+func printSuperseded(w io.Writer, n int) {
+	if n == 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "\n%s✓%s Removed %d outdated duplicate(s) that earlier versions stored for compressed sessions.\n",
+		colorGreen, colorReset, n)
 }
 
 // printUnverifiedDeletes names the remote objects removed without a revision
@@ -1614,9 +1625,15 @@ func findConflicts(baseDir string) ([]conflictFile, error) {
 			// Format: filename.ext.conflict.20260208-095132
 			parts := strings.Split(path, ".conflict.")
 			if len(parts) == 2 {
+				original := parts[0]
+				// The local side of a session may exist only in compressed form.
+				if rel, err := filepath.Rel(baseDir, original); err == nil {
+					rel = sync.LogicalPath(filepath.ToSlash(rel))
+					original = filepath.Join(baseDir, filepath.FromSlash(sync.PhysicalPath(baseDir, rel)))
+				}
 				conflicts = append(conflicts, conflictFile{
 					ConflictPath: path,
-					OriginalPath: parts[0],
+					OriginalPath: original,
 					Timestamp:    parts[1],
 				})
 			}
@@ -1637,7 +1654,7 @@ func findConflicts(baseDir string) ([]conflictFile, error) {
 // sees the local file as modified and publishes it, while the next pull sees
 // nothing newer than what was just resolved and does not re-conflict.
 func keepLocal(c conflictFile, baseDir string, state *sync.SyncState) error {
-	remoteHash, err := sync.HashFile(c.ConflictPath)
+	remoteHash, err := hashContent(baseDir, c.ConflictPath)
 	if err != nil {
 		return err
 	}
@@ -1650,14 +1667,33 @@ func keepLocal(c conflictFile, baseDir string, state *sync.SyncState) error {
 // keepRemote resolves a conflict in favor of the remote version: the sidecar
 // replaces the local file, and state records that content as already synced.
 func keepRemote(c conflictFile, baseDir string, state *sync.SyncState) error {
-	if err := os.Rename(c.ConflictPath, c.OriginalPath); err != nil {
-		return err
-	}
-	hash, err := sync.HashFile(c.OriginalPath)
+	// The sidecar's own name says which form it is in, which for a session can
+	// differ from the local file's.
+	target, _, _ := strings.Cut(c.ConflictPath, ".conflict.")
+	rel, err := filepath.Rel(baseDir, target)
 	if err != nil {
 		return err
 	}
-	return recordResolution(state, baseDir, c.OriginalPath, hash)
+	if err := os.Rename(c.ConflictPath, target); err != nil {
+		return err
+	}
+	if err := sync.RemoveOtherForm(baseDir, filepath.ToSlash(rel)); err != nil {
+		return err
+	}
+	hash, err := hashContent(baseDir, target)
+	if err != nil {
+		return err
+	}
+	return recordResolution(state, baseDir, target, hash)
+}
+
+// hashContent hashes the file at path, decompressing a compressed session.
+func hashContent(baseDir, path string) (string, error) {
+	rel, err := filepath.Rel(baseDir, path)
+	if err != nil {
+		return "", err
+	}
+	return sync.HashContent(baseDir, filepath.ToSlash(rel))
 }
 
 // recordResolution stores hash as the last-synced content of originalPath and
@@ -1672,8 +1708,9 @@ func recordResolution(state *sync.SyncState, baseDir, originalPath, hash string)
 	if err != nil {
 		return err
 	}
-	state.UpdateFile(filepath.ToSlash(relPath), info, hash)
-	state.MarkUploaded(filepath.ToSlash(relPath))
+	relPath = sync.LogicalPath(filepath.ToSlash(relPath))
+	state.UpdateFile(relPath, info, hash)
+	state.MarkUploaded(relPath)
 	return nil
 }
 
@@ -1771,7 +1808,11 @@ func interactiveResolveConflicts(conflicts []conflictFile, baseDir string, state
 
 			case "d", "diff":
 				// Show diff
-				showDiff(c.OriginalPath, c.ConflictPath)
+				local, dropLocal := plainCopy(baseDir, c.OriginalPath)
+				remote, dropRemote := plainCopy(baseDir, c.ConflictPath)
+				showDiff(local, remote)
+				dropLocal()
+				dropRemote()
 
 			case "s", "skip":
 				fmt.Printf("        %s→%s Skipped\n\n", colorDim, colorReset)
@@ -1802,6 +1843,35 @@ func interactiveResolveConflicts(conflicts []conflictFile, baseDir string, state
 
 	fmt.Printf("%s✓%s Resolved %d of %d conflict(s)\n", colorGreen, colorReset, resolved, len(conflicts))
 	return nil
+}
+
+// plainCopy returns a readable version of path: the file itself, or a temporary
+// decompressed copy when it is a compressed session. Transcripts can contain
+// secrets, so the caller must run cleanup when done.
+func plainCopy(baseDir, path string) (readable string, cleanup func()) {
+	keep := func() {}
+	if !strings.Contains(filepath.Base(path), ".jsonl.zst") {
+		return path, keep
+	}
+	rel, err := filepath.Rel(baseDir, path)
+	if err != nil {
+		return path, keep
+	}
+	data, err := sync.ReadContent(baseDir, sync.LogicalPath(filepath.ToSlash(rel)))
+	if err != nil {
+		return path, keep
+	}
+	tmp, err := os.CreateTemp("", "codex-sync-diff-*.jsonl") // created 0600
+	if err != nil {
+		return path, keep
+	}
+	remove := func() { _ = os.Remove(tmp.Name()) }
+	_, writeErr := tmp.Write(data)
+	if err := tmp.Close(); err != nil || writeErr != nil {
+		remove()
+		return path, keep
+	}
+	return tmp.Name(), remove
 }
 
 func showDiff(localPath, conflictPath string) {
