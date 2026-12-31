@@ -271,7 +271,14 @@ erase the copy every other machine pulls from. Push lists them instead:
 `push --force` deletes them, but still refuses to remove an object that
 another machine has replaced since your last sync — that file is reported as a
 conflict and left in storage. Pull it first, then push again. The check runs
-again right before each delete.
+again right before each delete. Files are deleted ten at a time.
+
+**Compressed sessions are not changes.** Codex compresses a session after a
+week without activity (`.jsonl` becomes `.jsonl.zst`) and unpacks it when you
+continue it. codex-sync treats both as the same session and always stores the
+plain text, so paths are translated either way. Versions up to 0.2.0 stored the
+compressed file as a separate one: upgrade every machine, push once, and
+`push --force` removes those leftovers.
 
 Storage that reports no object versions (some WebDAV servers) can only be
 guarded by timestamps, and those deletes are listed separately:
@@ -327,6 +334,8 @@ after, say, 30 days. `reset --remote` removes them along with everything else.
   unchanged locally since the last sync. Locally modified files stay put and
   are reported. `--no-delete` disables this, `--dry-run` previews it. Nothing
   references the trash, so old batches are safe to delete.
+- **A changed session arrives as plain `.jsonl`,** replacing the compressed file
+  if there was one. Codex compresses it again later by itself.
 - **An empty remote never removes anything.**
 - **Pull writes are atomic and stay inside `~/.codex`.** Each file is written
   to a temporary file and renamed into place, so an interrupted pull leaves

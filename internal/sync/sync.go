@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -84,6 +83,9 @@ type SyncResult struct {
 	// UnverifiedDeletes are removed remote objects the provider reported no
 	// revision for, so the delete could only be guarded by timestamps.
 	UnverifiedDeletes []string
+	// Superseded are sessions whose leftover compressed upload, made by an
+	// older release, was removed because a current copy exists.
+	Superseded []string
 	// TrashBatch names the recycle-bin batch holding copies of the objects
 	// this push removed, empty when it removed none.
 	TrashBatch string
@@ -207,6 +209,15 @@ func (s *Syncer) SyncPaths() []string {
 	return s.syncPaths()
 }
 
+// localFiles scans the Codex home, keyed by logical path (see LogicalPath).
+func (s *Syncer) localFiles() (map[string]os.FileInfo, error) {
+	files, err := GetLocalFiles(s.claudeDir, s.syncPaths(), s.isExcluded)
+	if err != nil {
+		return nil, err
+	}
+	return logicalFiles(files, s.isExcluded), nil
+}
+
 func (s *Syncer) log(format string, args ...interface{}) {
 	if !s.quiet {
 		fmt.Printf(format+"\n", args...)
@@ -218,14 +229,25 @@ func (s *Syncer) Push(ctx context.Context) (*SyncResult, error) {
 
 	s.progress(ProgressEvent{Action: "scan", Path: "Detecting changes..."})
 
+	s.migrateCompressedState()
 	changes, err := s.state.DetectChanges(s.claudeDir, s.syncPaths(), s.isExcluded)
 	if err != nil {
 		return nil, fmt.Errorf("failed to detect changes: %w", err)
 	}
 
 	if len(changes) == 0 {
-		s.progress(ProgressEvent{Action: "scan", Complete: true})
+		if s.allowRemoteDeletes {
+			s.applyDeletes(ctx, nil, result) // leftovers of older releases
+		}
+		if len(result.Superseded) == 0 && len(result.Errors) == 0 {
+			s.progress(ProgressEvent{Action: "scan", Complete: true})
+		}
 		if !s.state.ManifestDirty {
+			if s.state.migrated {
+				if err := s.state.Save(); err != nil {
+					return result, fmt.Errorf("failed to save state: %w", err)
+				}
+			}
 			return result, nil
 		}
 		// Nothing to send, but a previous push failed to publish the mtime
@@ -299,7 +321,14 @@ func (s *Syncer) Push(ctx context.Context) (*SyncResult, error) {
 		wg.Wait()
 	}
 
-	if len(deletes) > 0 {
+	if len(deletes) > 0 || s.allowRemoteDeletes {
+		// Deleting can take a while; do not forget the uploads if it is
+		// interrupted.
+		if len(result.Uploaded) > 0 && s.allowRemoteDeletes {
+			if err := s.state.Save(); err != nil {
+				return result, fmt.Errorf("failed to save state: %w", err)
+			}
+		}
 		s.applyDeletes(ctx, deletes, result)
 	}
 
@@ -327,129 +356,10 @@ func (s *Syncer) Push(ctx context.Context) (*SyncResult, error) {
 	return result, nil
 }
 
-// applyDeletes propagates local deletions to the remote. Without --force it
-// only reports them. With --force each object is removed one at a time, and
-// only while it still matches the revision this device last saw, so a copy
-// another device updated in the meantime survives a deletion decided from
-// stale local state. The revision is checked again just before each delete
-// and once more by the provider itself, so the window in which a concurrent
-// upload can be lost is a single round trip rather than the whole batch.
-//
-// Those checks narrow the window but cannot close it: a server that accepts
-// If-Match on a DELETE and ignores it can still lose the race. Every object
-// is therefore copied into the recycle bin before it is removed, and a delete
-// whose copy could not be written does not happen at all.
-func (s *Syncer) applyDeletes(ctx context.Context, deletes []FileChange, result *SyncResult) {
-	if !s.allowRemoteDeletes {
-		for _, change := range deletes {
-			result.PendingDeletes = append(result.PendingDeletes, change.Path)
-		}
-		return
-	}
-
-	// One listing answers "is it even still there" without a per-file Head
-	// whose not-found error every provider spells differently; the revision it
-	// reports is refreshed per object below.
-	remoteObjects, err := s.storage.List(ctx, "")
-	if err != nil {
-		result.Errors = append(result.Errors, fmt.Errorf("failed to list remote objects before deleting: %w", err))
-		return
-	}
-	byKey := make(map[string]storage.ObjectInfo, len(remoteObjects))
-	for _, obj := range remoteObjects {
-		byKey[obj.Key] = obj
-	}
-
-	batch := time.Now().UTC().Format("20060102-150405Z")
-	total := len(deletes)
-	for i, change := range deletes {
-		s.progress(ProgressEvent{Action: "delete", Path: change.Path, Current: i + 1, Total: total})
-
-		key := s.remoteKey(change.Path)
-		obj, stillThere := byKey[key]
-		if !stillThere {
-			// Already gone remotely; just stop tracking it.
-			s.state.RemoveFile(change.Path)
-			result.Deleted = append(result.Deleted, change.Path)
-			continue
-		}
-
-		// Re-read the revision immediately before removing the object. The
-		// listing can be minutes old by the time a long batch reaches this
-		// entry, and some S3-compatible servers accept If-Match on a DELETE
-		// and then disregard it, which leaves this comparison as the only
-		// thing between a stale local decision and another device's upload.
-		// A failed Head is not fatal: the listing remains a weaker guard.
-		if fresh, err := s.storage.Head(ctx, key); err == nil && fresh != nil {
-			// Keep the listed revision if Head reports none, rather than
-			// downgrading the delete to an unconditional one.
-			if fresh.Version != "" || obj.Version == "" {
-				refreshed := *fresh
-				refreshed.Key = key
-				obj = refreshed
-			}
-		}
-
-		if remoteChanged(obj, s.state.GetFile(change.Path)) {
-			result.Errors = append(result.Errors, fmt.Errorf(
-				"%s: the remote copy changed on another device since this one last synced it; "+
-					"run 'codex-sync pull' and delete it again if you still want it gone", change.Path))
-			continue
-		}
-
-		// Keep a copy before removing anything. This is the part of the
-		// guarantee that does not depend on the provider honouring a
-		// precondition, so a failure here cancels the delete.
-		if err := s.copyToRemoteTrash(ctx, key, batch); err != nil {
-			result.Errors = append(result.Errors, fmt.Errorf(
-				"%s: could not copy the remote file to %s%s/ before deleting it, so it was left alone: %w",
-				change.Path, TrashPrefix, batch, err))
-			continue
-		}
-		result.TrashBatch = batch
-
-		if err := s.deleteRemoteObject(ctx, key, obj.Version); err != nil {
-			if errors.Is(err, storage.ErrPreconditionFailed) {
-				result.Errors = append(result.Errors, fmt.Errorf(
-					"%s: the remote copy changed while deleting it; nothing was removed", change.Path))
-				continue
-			}
-			result.Errors = append(result.Errors, fmt.Errorf("%s: %w", change.Path, err))
-			continue
-		}
-		s.state.RemoveFile(change.Path)
-		result.Deleted = append(result.Deleted, change.Path)
-		if obj.Version == "" {
-			// Nothing to put in an If-Match, so the only thing that stood
-			// between this delete and a concurrent upload was a timestamp.
-			result.UnverifiedDeletes = append(result.UnverifiedDeletes, change.Path)
-		}
-	}
-}
-
-// deleteRemoteObject removes key, preferring a conditional delete so the
-// object survives a change that lands between the listing and the request.
-// Providers that report no usable revision (some WebDAV servers omit ETags)
-// fall back to a plain delete, which the staleness check above already
-// guarded with timestamps.
-func (s *Syncer) deleteRemoteObject(ctx context.Context, key, version string) error {
-	if cd, ok := s.storage.(storage.ConditionalDeleter); ok && version != "" {
-		return cd.DeleteIfUnchanged(ctx, key, version)
-	}
-	return s.storage.Delete(ctx, key)
-}
-
-// copyToRemoteTrash duplicates key under TrashPrefix/<batch>/ so a delete can
-// be undone with 'codex-sync trash restore'. The copy is the stored
-// ciphertext, so it needs the same key to read as the original and adds no
-// plaintext exposure.
-func (s *Syncer) copyToRemoteTrash(ctx context.Context, key, batch string) error {
-	return s.copyRemoteObject(ctx, key, TrashPrefix+batch+"/"+key)
-}
-
 func (s *Syncer) Pull(ctx context.Context) (*SyncResult, error) {
 	result := &SyncResult{}
 
+	s.migrateCompressedState()
 	s.progress(ProgressEvent{Action: "scan", Path: "Fetching remote file list..."})
 
 	// List all remote objects. Recycle-bin copies are dropped here, before the
@@ -483,7 +393,7 @@ func (s *Syncer) Pull(ctx context.Context) (*SyncResult, error) {
 	}
 
 	// Get current local files
-	localFiles, err := GetLocalFiles(s.claudeDir, s.syncPaths(), s.isExcluded)
+	localFiles, err := s.localFiles()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get local files: %w", err)
 	}
@@ -518,7 +428,7 @@ func (s *Syncer) Pull(ctx context.Context) (*SyncResult, error) {
 			if remoteChanged(remoteObj, stateFile) {
 				// Remote was updated after we last uploaded
 				// Check if local was also modified
-				localHash, _ := HashFile(filepath.Join(s.claudeDir, localPath))
+				localHash, _ := HashContent(s.claudeDir, localPath)
 				if localHash != stateFile.Hash {
 					// Conflict: both changed
 					result.Conflicts = append(result.Conflicts, localPath)
@@ -569,7 +479,11 @@ func (s *Syncer) Pull(ctx context.Context) (*SyncResult, error) {
 				// Get original mtime from manifest if available
 				var mtime *time.Time
 				if manifest != nil {
-					if meta, ok := manifest.Files[task.localPath]; ok {
+					meta, ok := manifest.Files[task.localPath]
+					if !ok && isRollout(task.localPath) {
+						meta, ok = manifest.Files[task.localPath+compressedSuffix]
+					}
+					if ok {
 						mtime = &meta.ModTime
 					}
 				}
@@ -626,11 +540,12 @@ func (s *Syncer) Pull(ctx context.Context) (*SyncResult, error) {
 }
 
 func (s *Syncer) Status(ctx context.Context) ([]FileChange, error) {
+	s.migrateCompressedState()
 	return s.state.DetectChanges(s.claudeDir, s.syncPaths(), s.isExcluded)
 }
 
 func (s *Syncer) uploadFile(ctx context.Context, relativePath string) error {
-	fullPath := filepath.Join(s.claudeDir, relativePath)
+	fullPath := filepath.Join(s.claudeDir, PhysicalPath(s.claudeDir, relativePath))
 
 	// Snapshot the file before reading it so a concurrent writer (Codex
 	// appending to a rollout, say) can be detected after the upload.
@@ -640,7 +555,7 @@ func (s *Syncer) uploadFile(ctx context.Context, relativePath string) error {
 	}
 
 	// Read file
-	data, err := os.ReadFile(fullPath)
+	data, err := ReadContent(s.claudeDir, relativePath)
 	if err != nil {
 		return fmt.Errorf("failed to read file: %w", err)
 	}
@@ -724,6 +639,10 @@ func (s *Syncer) fetchRemote(ctx context.Context, relativePath, remoteKey string
 	if err != nil {
 		return nil, err
 	}
+	if isLegacyRolloutKey(remoteKey) {
+		// Stored verbatim: compressed, and without path tokens to resolve.
+		return decompressRollout(data)
+	}
 	if IsPortableContentPath(relativePath) {
 		data = s.paths.ResolveContent(relativePath, data)
 	}
@@ -768,23 +687,49 @@ func (s *Syncer) downloadFile(ctx context.Context, relativePath string, remote s
 	// Transcripts can contain secrets echoed by tools: keep them user-only.
 	// The write is atomic so an interrupted pull leaves the previous content
 	// intact rather than a truncated file.
-	if err := writeLocalFileAtomic(s.claudeDir, relativePath, data, 0600); err != nil {
-		return fmt.Errorf("failed to write file: %w", err)
+	//
+	// A session is written as plain text, which every Codex version reads and
+	// newer ones compress again by themselves. If the compressed file here
+	// already holds this content, it is left alone.
+	keep := false
+	if physical := PhysicalPath(s.claudeDir, relativePath); physical != relativePath {
+		local, err := HashContent(s.claudeDir, relativePath)
+		if keep = err == nil && local == hashBytes(data); keep {
+			fullPath = filepath.Join(s.claudeDir, filepath.FromSlash(physical))
+		}
+	}
+	if !keep {
+		if err := writeLocalFileAtomic(s.claudeDir, relativePath, data, 0600); err != nil {
+			return fmt.Errorf("failed to write file: %w", err)
+		}
 	}
 
 	// Restore original modification time if provided
-	if originalMtime != nil {
+	if originalMtime != nil && !keep {
 		if err := os.Chtimes(fullPath, *originalMtime, *originalMtime); err != nil {
 			// Log but don't fail - mtime restoration is best-effort
 			s.log("Warning: failed to restore mtime for %s: %v", relativePath, err)
 		}
 	}
 
+	if !keep {
+		// Codex ignores a compressed file next to a plain one, so until this
+		// point both names together still meant the new content.
+		if err := RemoveOtherForm(s.claudeDir, relativePath); err != nil {
+			return fmt.Errorf("failed to remove the replaced compressed file: %w", err)
+		}
+	}
+
 	// Update state
-	info, _ := os.Stat(fullPath)
-	hash, _ := HashFile(fullPath)
-	s.state.UpdateFile(relativePath, info, hash)
+	info, err := os.Stat(fullPath)
+	if err != nil {
+		return fmt.Errorf("failed to stat pulled file: %w", err)
+	}
+	s.state.UpdateFile(relativePath, info, hashBytes(data))
 	s.state.MarkRemote(relativePath, remote.LastModified, remote.Version)
+	if isLegacyRolloutKey(remote.Key) && s.hasLocalPaths(relativePath, data) {
+		s.state.MarkNeedsUpload(relativePath)
+	}
 
 	return nil
 }
@@ -825,9 +770,11 @@ func (s *Syncer) hasConflictSidecar(relPath string) bool {
 	if err != nil {
 		return false
 	}
-	prefix := filepath.Base(fullPath) + ".conflict."
+	base := filepath.Base(fullPath)
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasPrefix(e.Name(), prefix) {
+		// Older releases named a sidecar after the compressed file.
+		if !e.IsDir() && (strings.HasPrefix(e.Name(), base+".conflict.") ||
+			isRollout(relPath) && strings.HasPrefix(e.Name(), base+compressedSuffix+".conflict.")) {
 			return true
 		}
 	}
@@ -858,7 +805,11 @@ func (s *Syncer) staleLocalFiles(remoteFiles map[string]storage.ObjectInfo, loca
 		if IsMergeablePath(relPath) || config.IsProtected(relPath) || isConflictSidecar(relPath) {
 			continue
 		}
-		hash, err := HashFile(filepath.Join(s.claudeDir, relPath))
+		hash, err := HashContent(s.claudeDir, relPath)
+		if errors.Is(err, errUnreadableRollout) {
+			kept = append(kept, relPath) // cannot tell, so leave it in place
+			continue
+		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to hash %s: %w", relPath, err)
 		}
@@ -873,7 +824,19 @@ func (s *Syncer) staleLocalFiles(remoteFiles map[string]storage.ObjectInfo, loca
 
 // moveToTrash relocates a local file to <trashDir>/<batch>/<relPath>. A rename
 // that fails (different volume) falls back to copy-then-remove.
+// A session goes with both of its forms, or the one left would come back.
 func (s *Syncer) moveToTrash(relPath, batch string) error {
+	physical := PhysicalPath(s.claudeDir, relPath)
+	if err := s.moveFileToTrash(physical, batch); err != nil {
+		return err
+	}
+	if isRollout(physical) && fileExists(s.claudeDir, physical+compressedSuffix) {
+		return s.moveFileToTrash(physical+compressedSuffix, batch)
+	}
+	return nil
+}
+
+func (s *Syncer) moveFileToTrash(relPath, batch string) error {
 	if s.trashDir == "" {
 		return fmt.Errorf("trash directory not configured; refusing to remove %s", relPath)
 	}
@@ -1088,6 +1051,7 @@ func (s *Syncer) buildRemoteMap(remoteObjects []storage.ObjectInfo) (remoteFiles
 			skipped = append(skipped, obj.Key)
 			continue
 		}
+		localPath = LogicalPath(localPath)
 		// Skip legacy external objects (claude-sync MCP sync); never mapped to local files
 		if strings.HasPrefix(localPath, "_external/") {
 			continue
@@ -1101,6 +1065,13 @@ func (s *Syncer) buildRemoteMap(remoteObjects []storage.ObjectInfo) (remoteFiles
 			continue
 		}
 		if existing, dup := remoteFiles[localPath]; dup {
+			if isRollout(localPath) {
+				if preferRemote(existing, obj) {
+					continue
+				}
+				remoteFiles[localPath] = obj
+				continue
+			}
 			// Prefer the canonical (normalized) key over a legacy duplicate
 			if existing.Key == s.remoteKey(localPath) {
 				continue
@@ -1148,6 +1119,8 @@ type PullPreview struct {
 func (s *Syncer) PreviewPull(ctx context.Context) (*PullPreview, error) {
 	preview := &PullPreview{}
 
+	s.migrateCompressedState()
+
 	// List all remote objects, minus the recycle bin
 	remoteObjects, err := s.storage.List(ctx, "")
 	if err != nil {
@@ -1159,7 +1132,7 @@ func (s *Syncer) PreviewPull(ctx context.Context) (*PullPreview, error) {
 	remoteFiles, _ := s.buildRemoteMap(remoteObjects)
 
 	// Get current local files
-	localFiles, err := GetLocalFiles(s.claudeDir, s.syncPaths(), s.isExcluded)
+	localFiles, err := s.localFiles()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get local files: %w", err)
 	}
@@ -1195,7 +1168,7 @@ func (s *Syncer) PreviewPull(ctx context.Context) (*PullPreview, error) {
 			// Check if remote is newer than our last known state
 			if remoteChanged(remoteObj, stateFile) {
 				// Remote was updated after we last uploaded
-				localHash, _ := HashFile(filepath.Join(s.claudeDir, localPath))
+				localHash, _ := HashContent(s.claudeDir, localPath)
 				if localHash != stateFile.Hash {
 					// Conflict: both changed
 					preview.WouldConflict = append(preview.WouldConflict, fp)
@@ -1257,8 +1230,10 @@ type DiffEntry struct {
 func (s *Syncer) Diff(ctx context.Context) ([]DiffEntry, error) {
 	var entries []DiffEntry
 
+	s.migrateCompressedState()
+
 	// Get local files
-	localFiles, err := GetLocalFiles(s.claudeDir, s.syncPaths(), s.isExcluded)
+	localFiles, err := s.localFiles()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get local files: %w", err)
 	}
@@ -1285,7 +1260,7 @@ func (s *Syncer) Diff(ctx context.Context) ([]DiffEntry, error) {
 		} else {
 			stateFile := s.state.GetFile(relPath)
 			if stateFile != nil {
-				localHash, _ := HashFile(filepath.Join(s.claudeDir, relPath))
+				localHash, _ := HashContent(s.claudeDir, relPath)
 				if localHash != stateFile.Hash || remoteChanged(remoteObj, stateFile) {
 					entries = append(entries, DiffEntry{
 						Path:       relPath,
@@ -1361,13 +1336,5 @@ func gzipDecompress(data []byte) ([]byte, error) {
 	defer func() { _ = r.Close() }()
 
 	// Limit decompressed size to prevent decompression bomb attacks
-	limited := io.LimitReader(r, maxDecompressedSize+1)
-	result, err := io.ReadAll(limited)
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(result)) > maxDecompressedSize {
-		return nil, fmt.Errorf("decompressed data exceeds %d bytes limit", maxDecompressedSize)
-	}
-	return result, nil
+	return readLimited(r)
 }

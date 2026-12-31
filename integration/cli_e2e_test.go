@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
 	"golang.org/x/net/webdav"
 	"gopkg.in/yaml.v3"
 
@@ -171,6 +172,40 @@ func TestTwoDevicesThroughTheBinary(t *testing.T) {
 	}
 	if got := a.read(t, "history.jsonl"); strings.Count(got, "\n") != 2 {
 		t.Errorf("history should have 2 entries:\n%s", got)
+	}
+
+	// Codex compresses a session once it has been idle for a week. That is no
+	// change to sync, and a later edit elsewhere still arrives, as plain text.
+	aRollout := filepath.Join(a.codex, filepath.FromSlash(e2eRollout))
+	enc, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.write(t, aRollout+".zst", string(enc.EncodeAll([]byte(a.read(t, e2eRollout)), nil)))
+	if err := os.Remove(aRollout); err != nil {
+		t.Fatal(err)
+	}
+	if out := a.must(t, "status"); strings.Contains(out, "rollout-") {
+		t.Errorf("compression shows up as a change:\n%s", out)
+	}
+	a.must(t, "push", "-q", "--force")
+	if remote, err := fs.Stat(context.Background(), "/codex-sync/"+e2eRollout+".age"); err != nil {
+		t.Errorf("compression removed the remote copy: %v %v", remote, err)
+	}
+	b.write(t, filepath.Join(b.codex, filepath.FromSlash(e2eRollout)), b.read(t, e2eRollout)+line("event_msg", `{"type":"note","dir":"later"}`))
+	b.must(t, "push", "-q")
+	a.must(t, "pull", "-q")
+	if got := a.read(t, e2eRollout); !strings.Contains(got, "later") {
+		t.Errorf("edit did not reach the compressed copy:\n%s", got)
+	}
+	if _, err := os.Stat(aRollout + ".zst"); !os.IsNotExist(err) {
+		t.Errorf("outdated compressed copy left behind: %v", err)
+	}
+	// Leave b's copy compressed, so the engine step also reads that form.
+	bRollout := filepath.Join(b.codex, filepath.FromSlash(e2eRollout))
+	b.write(t, bRollout+".zst", string(enc.EncodeAll([]byte(b.read(t, e2eRollout)), nil)))
+	if err := os.Remove(bRollout); err != nil {
+		t.Fatal(err)
 	}
 
 	// Both sides change the same file.

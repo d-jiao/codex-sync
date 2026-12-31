@@ -99,20 +99,30 @@ func (s *Syncer) RestoreRemoteTrash(ctx context.Context, batch string) (restored
 	}
 	live := make(map[string]struct{}, len(remoteObjects))
 	for _, obj := range liveObjects(remoteObjects) {
-		live[obj.Key] = struct{}{}
+		live[sessionKey(obj.Key)] = struct{}{}
+	}
+
+	// A batch can hold both forms of a session. Restoring both would stamp
+	// them with new times in arbitrary order, so only the later one returns.
+	newest := make(map[string]storage.ObjectInfo, len(copies))
+	for _, obj := range copies {
+		key := sessionKey(obj.Key)
+		if prev, ok := newest[key]; !ok || preferRemote(obj, prev) {
+			newest[key] = obj
+		}
 	}
 
 	var errs []error
 	for _, obj := range copies {
 		_, originalKey, ok := splitTrashKey(obj.Key)
-		if !ok {
+		if !ok || newest[sessionKey(obj.Key)].Key != obj.Key {
 			continue
 		}
 		display := originalKey
 		if localPath, known := s.localPath(originalKey); known {
 			display = localPath
 		}
-		if _, exists := live[originalKey]; exists {
+		if _, exists := live[sessionKey(originalKey)]; exists {
 			skipped = append(skipped, display)
 			continue
 		}
@@ -126,6 +136,19 @@ func (s *Syncer) RestoreRemoteTrash(ctx context.Context, batch string) (restored
 	sort.Strings(restored)
 	sort.Strings(skipped)
 	return restored, skipped, errors.Join(errs...)
+}
+
+// sessionKey maps the key of a compressed rollout to the plain one, so both
+// uploads of a session compare equal. Other keys are returned unchanged.
+func sessionKey(key string) string {
+	prefix := ""
+	if batch, original, ok := splitTrashKey(key); ok {
+		prefix, key = TrashPrefix+batch+"/", original
+	}
+	if isLegacyRolloutKey(key) {
+		key = LogicalPath(strings.TrimSuffix(key, ".age")) + ".age"
+	}
+	return prefix + key
 }
 
 // copyRemoteObject duplicates srcKey to dstKey, preferring a copy the provider
