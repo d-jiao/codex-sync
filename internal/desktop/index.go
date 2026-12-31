@@ -37,7 +37,7 @@ type Listed struct {
 // thread/list with useStateDbOnly=false, which is what makes the engine scan
 // sessions/ and archived_sessions/ and index rollouts it has not seen. The
 // engine's state lives in state_5.sqlite; the process is shut down afterwards.
-func IndexRollouts(ctx context.Context, bin, baseDir string, providers []string) (Listed, error) {
+func IndexRollouts(ctx context.Context, bin, baseDir string) (Listed, error) {
 	var listed Listed
 	eng, err := startEngine(ctx, bin, baseDir)
 	if err != nil {
@@ -57,9 +57,12 @@ func IndexRollouts(ctx context.Context, bin, baseDir string, providers []string)
 		cursor := ""
 		for {
 			params := map[string]any{
-				"limit":          200,
-				"sourceKinds":    sourceKinds,
-				"modelProviders": providers,
+				"limit":       200,
+				"sourceKinds": sourceKinds,
+				// Empty means every provider. Leaving it out, or naming only the
+				// ones in config.toml, skips sessions pulled from a device
+				// that uses another one.
+				"modelProviders": []string{},
 				"archived":       archived,
 				"useStateDbOnly": false,
 			}

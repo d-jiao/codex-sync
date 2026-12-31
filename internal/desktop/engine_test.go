@@ -3,26 +3,33 @@ package desktop
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 )
 
-func TestProvidersReadsConfigTomlAndAlwaysIncludesOpenAI(t *testing.T) {
-	base := t.TempDir()
-	cfg := "[model_providers.acme]\nname = \"x\"\n[model_providers.acme.http_headers]\nx = \"y\"\n\n  [model_providers.\"my-proxy\"]\nbase_url = \"http://localhost\"\n[other]\nfoo = 1\n"
-	if err := os.WriteFile(filepath.Join(base, "config.toml"), []byte(cfg), 0o600); err != nil {
+func TestMacAppEngineFollowsTheAppLayout(t *testing.T) {
+	app := filepath.Join(t.TempDir(), "ChatGPT.app")
+	if got, err := macAppEngine(app); got != "" || err != nil {
+		t.Errorf("app not installed: %q, %v", got, err)
+	}
+	if err := os.MkdirAll(app, 0o755); err != nil {
 		t.Fatal(err)
 	}
-
-	got := Providers(base)
-	if want := []string{"acme", "my-proxy", "openai"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("Providers = %v, want %v", got, want)
+	// Using some other codex here would skip sessions without saying so.
+	if got, err := macAppEngine(app); got != "" || err == nil {
+		t.Errorf("unknown layout must be an error, got %q", got)
 	}
-}
-
-func TestProvidersWithoutConfigIsJustOpenAI(t *testing.T) {
-	if got := Providers(t.TempDir()); !reflect.DeepEqual(got, []string{"openai"}) {
-		t.Errorf("Providers = %v, want [openai]", got)
+	// Oldest layout first; each newer one takes over.
+	for i := len(macEngines) - 1; i >= 0; i-- {
+		want := filepath.Join(app, macEngines[i])
+		if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(want, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := macAppEngine(app); got != want || err != nil {
+			t.Errorf("got %q, %v, want %q", got, err, want)
+		}
 	}
 }
 

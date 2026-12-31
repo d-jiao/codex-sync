@@ -128,7 +128,7 @@ func TestIndexRolloutsPagesThroughLiveAndArchivedThreads(t *testing.T) {
 	base := t.TempDir()
 	bin := fakeEngine(t, logPath, "ok")
 
-	listed, err := IndexRollouts(context.Background(), bin, base, []string{"acme", "openai"})
+	listed, err := IndexRollouts(context.Background(), bin, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestIndexRolloutsPagesThroughLiveAndArchivedThreads(t *testing.T) {
 			if m.Params.UseStateDbOnly == nil || *m.Params.UseStateDbOnly {
 				t.Errorf("thread/list must pass useStateDbOnly=false so the engine scans rollouts: %s", l)
 			}
-			if len(m.Params.SourceKinds) == 0 || len(m.Params.ModelProviders) != 2 || m.Params.Limit == 0 {
+			if len(m.Params.SourceKinds) == 0 || m.Params.ModelProviders == nil || len(m.Params.ModelProviders) != 0 || m.Params.Limit == 0 {
 				t.Errorf("thread/list params incomplete: %s", l)
 			}
 		}
@@ -178,14 +178,14 @@ func TestIndexRolloutsReportsAnEngineThatExits(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	_, err := IndexRollouts(ctx, bin, t.TempDir(), []string{"openai"})
+	_, err := IndexRollouts(ctx, bin, t.TempDir())
 	if err == nil {
 		t.Fatal("expected an error when the engine exits before answering")
 	}
 }
 
 func TestIndexRolloutsReportsAMissingBinary(t *testing.T) {
-	_, err := IndexRollouts(context.Background(), filepath.Join(t.TempDir(), "nope"), t.TempDir(), []string{"openai"})
+	_, err := IndexRollouts(context.Background(), filepath.Join(t.TempDir(), "nope"), t.TempDir())
 	if err == nil {
 		t.Fatal("expected an error for a missing engine binary")
 	}
@@ -194,7 +194,7 @@ func TestIndexRolloutsReportsAMissingBinary(t *testing.T) {
 func TestIndexRolloutsSkipsServerRequestsAndNotifications(t *testing.T) {
 	bin := fakeEngine(t, filepath.Join(t.TempDir(), "requests.log"), "chatty")
 
-	listed, err := IndexRollouts(context.Background(), bin, t.TempDir(), []string{"openai"})
+	listed, err := IndexRollouts(context.Background(), bin, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestIndexRolloutsSkipsServerRequestsAndNotifications(t *testing.T) {
 func TestIndexRolloutsReportsAnErrorResponse(t *testing.T) {
 	bin := fakeEngine(t, filepath.Join(t.TempDir(), "requests.log"), "error")
 
-	_, err := IndexRollouts(context.Background(), bin, t.TempDir(), []string{"openai"})
+	_, err := IndexRollouts(context.Background(), bin, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "database is locked") {
 		t.Fatalf("err = %v, want the engine's error message", err)
 	}
@@ -217,7 +217,7 @@ func TestIndexRolloutsIncludesStderrAndExitStatusWhenTheEngineDies(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	_, err := IndexRollouts(ctx, bin, t.TempDir(), []string{"openai"})
+	_, err := IndexRollouts(ctx, bin, t.TempDir())
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -234,7 +234,7 @@ func TestIndexRolloutsReturnsWhenAGrandchildKeepsStderrOpen(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	listed, err := IndexRollouts(ctx, bin, t.TempDir(), []string{"openai"})
+	listed, err := IndexRollouts(ctx, bin, t.TempDir())
 	if err != nil {
 		t.Fatalf("err = %v (after %s)", err, time.Since(start))
 	}

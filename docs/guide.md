@@ -390,7 +390,8 @@ Relaunch the app and the pulled threads appear, with their names.
 
 1. Backs up the Codex databases and `session_index.jsonl` to
    `~/.codex-sync/db-backup-<timestamp>/` (`--no-backup` skips this).
-2. Runs the app's own engine once so it indexes every rollout on disk.
+2. Runs the app's own engine once so it indexes every rollout on disk. The
+   report names the engine it used.
 3. Copies thread names from the synced `session_index.jsonl` into the engine
    database for threads that have none (`--no-names` skips this).
 4. Schedules the app's full catalog sweep for its next launch.

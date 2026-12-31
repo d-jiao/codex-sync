@@ -20,6 +20,7 @@
 ### Fixed
 
 - `desktop refresh` and `pull --desktop` had no effect on the sidebar of current ChatGPT app versions: the app moved its thread catalog from `sqlite/codex-dev.db` to `sqlite/codex.db`, and only the old file was reset. Both are now reset and backed up, the report names the file, and the checkpoint of an interrupted scan is cleared so the next scan starts over.
+- `desktop refresh` and `pull --desktop` could leave pulled sessions out without an error. The ChatGPT app moved its engine, so whatever `codex` was on `PATH` ran instead, and an outdated one skips newer sessions. The new location is used, the report names the engine, and an app whose engine cannot be found is now an error. Sessions from a model provider missing from this machine's `config.toml` are indexed too.
 
 ## [0.2.0] - 2026-12-30
 

@@ -329,7 +329,7 @@ codex-sync desktop refresh     # 之前已拉取过，只刷新
 **刷新时依次执行：**
 
 1. 把 Codex 数据库和 `session_index.jsonl` 备份到 `~/.codex-sync/db-backup-<timestamp>/`（`--no-backup` 可跳过）。
-2. 运行一次应用自带的引擎，为磁盘上的所有 rollout 建立索引。
+2. 运行一次应用自带的引擎，为磁盘上的所有 rollout 建立索引。报告会列出所用的引擎。
 3. 对没有名称的线程，把同步来的 `session_index.jsonl` 中的名称写入引擎数据库（`--no-names` 可跳过）。
 4. 安排应用在下次启动时完整扫描一遍目录。
 
