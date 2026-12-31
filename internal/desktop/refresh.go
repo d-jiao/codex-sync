@@ -16,6 +16,7 @@ type Options struct {
 	EngineBin  string // engine binary; see ResolveEngine
 	NoBackup   bool
 	NoNames    bool
+	NoProjects bool
 	// Processes lists Codex/ChatGPT processes that would hold the databases.
 	// nil asks the operating system; tests inject their own.
 	Processes func() ([]string, error)
@@ -29,6 +30,7 @@ type Report struct {
 	ThreadRows int
 	Names      *NamesReport // nil when the step was skipped
 	Catalog    CatalogReport
+	Projects   *ProjectsReport // nil when the step was skipped
 }
 
 // String renders the report as the CLI prints it.
@@ -51,6 +53,9 @@ func (r *Report) String() string {
 	} else {
 		fmt.Fprintf(&b, "desktop catalog: %s\n", r.Catalog.Note)
 	}
+	if r.Projects != nil {
+		fmt.Fprintf(&b, "projects: %s\n", r.Projects)
+	}
 	b.WriteString("Launch the ChatGPT app; its first scan rebuilds the sidebar.")
 	return b.String()
 }
@@ -64,7 +69,7 @@ func (e *AppRunningError) Error() string {
 	return "the ChatGPT app or a codex engine is running; quit it first:\n  " + strings.Join(e.Processes, "\n  ")
 }
 
-// Refresh performs the four steps described in the package comment. It refuses
+// Refresh performs the steps described in the package comment. It refuses
 // to run while the desktop app or an engine is open, before touching anything.
 func Refresh(ctx context.Context, opts Options) (*Report, error) {
 	if _, err := os.Stat(filepath.Join(opts.BaseDir, "sessions")); err != nil {
@@ -108,6 +113,13 @@ func Refresh(ctx context.Context, opts Options) (*Report, error) {
 	rep.Catalog, err = ResetCatalog(opts.BaseDir)
 	if err != nil {
 		return nil, fmt.Errorf("desktop catalog: %w", err)
+	}
+	if !opts.NoProjects {
+		p, err := FileThreads(opts.BaseDir, opts.BackupRoot)
+		if err != nil {
+			return nil, fmt.Errorf("projects: %w", err)
+		}
+		rep.Projects = &p
 	}
 	return rep, nil
 }

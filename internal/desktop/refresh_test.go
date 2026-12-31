@@ -104,6 +104,35 @@ func TestRefreshHonoursNoNamesAndNoBackup(t *testing.T) {
 	}
 }
 
+func TestRefreshFilesThreadsIntoProjects(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		base := projectsFixture(t, []thread{{id: "a", cwd: "/u/work"}}, map[string]string{
+			keyProjects: `{"W":{"rootPaths":["/u/work"]}}`, keyProjectless: `["a"]`,
+		})
+		if err := os.Mkdir(filepath.Join(base, "sessions"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		root := t.TempDir()
+		bin := fakeEngine(t, filepath.Join(t.TempDir(), "requests.log"), "ok")
+		rep, err := Refresh(context.Background(), Options{BaseDir: base, BackupRoot: root, EngineBin: bin,
+			Processes: noProcesses, NoNames: true, NoProjects: skip})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(rep.BackupDir, SettingsDB)); err != nil {
+			t.Errorf("the app settings were not backed up: %v", err)
+		}
+		var marks []string
+		setting(t, base, keyProjectless, &marks)
+		if skip != (len(marks) == 1) || skip != (rep.Projects == nil) {
+			t.Errorf("skip=%v: marks %v, report %v", skip, marks, rep.Projects)
+		}
+		if !skip && !strings.Contains(rep.String(), "projects: 1 threads") {
+			t.Errorf("report text:\n%s", rep)
+		}
+	}
+}
+
 func TestRefreshRejectsAHomeWithoutSessions(t *testing.T) {
 	_, err := Refresh(context.Background(), Options{BaseDir: t.TempDir(), BackupRoot: t.TempDir(), EngineBin: "/nonexistent", Processes: noProcesses})
 	if err == nil || !strings.Contains(err.Error(), "sessions") {

@@ -395,6 +395,8 @@ Relaunch the app and the pulled threads appear, with their names.
 3. Copies thread names from the synced `session_index.jsonl` into the engine
    database for threads that have none (`--no-names` skips this).
 4. Schedules the app's full catalog sweep for its next launch.
+5. Puts threads into the app's project for the folder they were started in
+   (`--no-projects` skips this).
 
 **Good to know:**
 
@@ -404,6 +406,17 @@ Relaunch the app and the pulled threads appear, with their names.
   running app and exits non-zero — so `pull --desktop && push` stops there;
   quit the app and run `codex-sync desktop refresh`.
 - It is safe to run repeatedly.
+- Projects are not synced: add each folder as a project in the app on every
+  machine, then run the refresh. The app itself keeps threads that were there
+  before the project out of it, which is what step 5 corrects.
+- A thread you move out of a project stays out on later refreshes. The first
+  refresh cannot tell your choice from the app's, so it may put back a thread
+  you had moved out before. Archived threads are included.
+- If pulled threads still do not appear, turn off the app's remote connection
+  to the other machine. While both are on, the app lists each thread twice and
+  may not show the local copy.
+- A project linked to one in your ChatGPT account is not just a folder: removing
+  it in the app can delete the online project and its chats.
 - On Windows the app's engine is found under `%LOCALAPPDATA%\OpenAI\Codex\bin`,
   where the app puts it on first launch. An app set to run its agent in WSL keeps
   its threads in WSL, which this does not reach.

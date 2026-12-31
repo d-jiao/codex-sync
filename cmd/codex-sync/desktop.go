@@ -31,7 +31,7 @@ a pull.`,
 }
 
 func desktopRefreshCmd() *cobra.Command {
-	var noNames, noBackup bool
+	var noNames, noBackup, noProjects bool
 	var codexBin string
 
 	cmd := &cobra.Command{
@@ -40,11 +40,13 @@ func desktopRefreshCmd() *cobra.Command {
 		Long: `Index pulled threads for the ChatGPT desktop app. With the app quit:
 
   1. back up state_5.sqlite, sqlite/codex.db and session_index.jsonl to
-     ~/.codex-sync/db-backup-<timestamp>/
+     ~/.codex-sync/db-backup-<timestamp>/ (with the app's settings)
   2. run the app's own engine once so it indexes every rollout on disk
   3. copy thread names from session_index.jsonl into the engine database
      for threads that have none
   4. schedule the app's full catalog sweep for its next launch
+  5. put threads into the app's project for the folder they were started in,
+     except those you moved out of it
 
 Then launch the app. Safe to run repeatedly. Refuses to run while the app or
 a codex engine is open, since they hold the databases.
@@ -52,9 +54,11 @@ a codex engine is open, since they hold the databases.
 Examples:
   codex-sync desktop refresh              # after a pull that brought new threads
   codex-sync desktop refresh --no-names   # leave thread names alone
+  codex-sync desktop refresh --no-projects   # leave the app's projects alone
   CODEX_BIN=/path/to/codex codex-sync desktop refresh`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := desktopOptions(codexBin, noNames, noBackup)
+			opts.NoProjects = noProjects
 			if err != nil {
 				return err
 			}
@@ -63,6 +67,7 @@ Examples:
 	}
 
 	cmd.Flags().BoolVar(&noNames, "no-names", false, "Do not copy thread names from session_index.jsonl")
+	cmd.Flags().BoolVar(&noProjects, "no-projects", false, "Do not put threads into the app's projects")
 	cmd.Flags().BoolVar(&noBackup, "no-backup", false, "Skip the database backup")
 	cmd.Flags().StringVar(&codexBin, "codex-bin", "", "Engine binary (default: $CODEX_BIN, the ChatGPT app's bundled engine, or codex on PATH; a different engine version may migrate every Codex database)")
 
