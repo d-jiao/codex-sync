@@ -24,6 +24,7 @@ type Options struct {
 // Report is what Refresh did, for the CLI to print.
 type Report struct {
 	BackupDir  string
+	Engine     string // the engine binary that indexed the rollouts
 	Listed     Listed
 	ThreadRows int
 	Names      *NamesReport // nil when the step was skipped
@@ -35,6 +36,9 @@ func (r *Report) String() string {
 	var b strings.Builder
 	if r.BackupDir != "" {
 		fmt.Fprintf(&b, "backup: %s\n", r.BackupDir)
+	}
+	if r.Engine != "" {
+		fmt.Fprintf(&b, "engine: %s\n", r.Engine)
 	}
 	fmt.Fprintf(&b, "engine indexed rollouts: %d live + %d archived threads listed, %d thread rows\n",
 		r.Listed.Live, r.Listed.Archived, r.ThreadRows)
@@ -78,7 +82,7 @@ func Refresh(ctx context.Context, opts Options) (*Report, error) {
 		return nil, &AppRunningError{Processes: procs}
 	}
 
-	rep := &Report{}
+	rep := &Report{Engine: opts.EngineBin}
 	if !opts.NoBackup {
 		dir, err := Backup(opts.BaseDir, opts.BackupRoot)
 		if err != nil {
@@ -86,7 +90,7 @@ func Refresh(ctx context.Context, opts Options) (*Report, error) {
 		}
 		rep.BackupDir = dir
 	}
-	rep.Listed, err = IndexRollouts(ctx, opts.EngineBin, opts.BaseDir, Providers(opts.BaseDir))
+	rep.Listed, err = IndexRollouts(ctx, opts.EngineBin, opts.BaseDir)
 	if err != nil {
 		return nil, fmt.Errorf("engine: %w", err)
 	}

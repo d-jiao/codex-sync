@@ -79,10 +79,14 @@ func desktopOptions(codexBin string, noNames, noBackup bool) (desktop.Options, e
 	if err != nil {
 		return desktop.Options{}, err
 	}
+	engine, err := desktop.ResolveEngine(codexBin)
+	if err != nil {
+		return desktop.Options{}, err
+	}
 	return desktop.Options{
 		BaseDir:    baseDir,
 		BackupRoot: root,
-		EngineBin:  desktop.ResolveEngine(codexBin),
+		EngineBin:  engine,
 		NoNames:    noNames,
 		NoBackup:   noBackup,
 	}, nil
