@@ -5,6 +5,7 @@
 ### Added
 
 - `scripts/launchd/install-agent.sh`: sets up daily sync on macOS from a downloaded binary, without the source code. `--at HH:MM` changes the time and `--uninstall` removes the agent. `make install-launchd` now uses it.
+- `desktop refresh` and `pull --desktop` put threads into the ChatGPT app's project for the folder they were started in. The app leaves out threads that were on the machine before the project was added. Threads you move out of a project stay out, and `--no-projects` skips the step.
 
 ### Changed
 

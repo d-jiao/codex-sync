@@ -29,7 +29,7 @@ func TestDesktopCmdExposesRefresh(t *testing.T) {
 	for _, sub := range cmd.Commands() {
 		if sub.Use == "refresh" {
 			refresh = true
-			for _, flag := range []string{"no-names", "no-backup", "codex-bin"} {
+			for _, flag := range []string{"no-names", "no-projects", "no-backup", "codex-bin"} {
 				if sub.Flags().Lookup(flag) == nil {
 					t.Errorf("refresh lacks --%s", flag)
 				}
